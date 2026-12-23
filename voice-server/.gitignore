@@ -1,0 +1,6 @@
+.venv/
+.venv-ref/
+cache/
+__pycache__/
+.pytest_cache/
+voices/own/
