@@ -46,24 +46,11 @@ export const isOffer = (o: any): o is Offer =>
 /** "$5.99 per week", "€19.99 every 3 months" */
 export const priceLine = (o: Offer) => (o.periodCount === 1 ? `${o.price} per ${o.period}` : `${o.price} every ${o.periodCount} ${o.period}s`);
 
-export const termsLine = (o: Offer) => `${priceLine(o)}, renewing automatically until you cancel.`;
+export const termsLine = (o: Offer) => `Evera Unlimited, ${priceLine(o)}. Renews automatically. Cancel anytime.`;
 
 /** The subscription row in Settings. */
 export const subscriptionLine = (startedAt: number | null, o: Offer = FALLBACK_OFFER): string =>
   startedAt === null ? 'No active subscription' : `Evera Unlimited · ${priceLine(o)}`;
-
-/**
- * The saving a longer plan really gives against the dearest plan on sale. Returns null when there
- * is none, because the app never advertises a saving that does not exist.
- */
-export function discount(o: Offer, plans: Offer[] = []): { badge: string; line: string } | null {
-  const pct = saving(o, plans);
-  if (pct <= 0) return null;
-  const each = perWeek(o);
-  const top = dearest(plans);
-  const versus = each && top ? `That is ${each} a week instead of ${top.price}.` : `${pct}% less than paying ${top ? planName(top).toLowerCase() : 'weekly'}.`;
-  return { badge: `${planName(o)} discount · save ${pct}%`, line: versus };
-}
 
 const spanDays = (o: Offer) => DAYS[o.period] * o.periodCount;
 

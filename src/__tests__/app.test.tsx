@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Linking } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import * as Speech from 'expo-speech';
+import * as StoreReview from 'expo-store-review';
 
 import Daily from '@/app/(tabs)/daily';
 import Home, { WRITING_MS } from '@/app/(tabs)/index';
@@ -15,6 +18,7 @@ import Settings, { subscriptionLine } from '@/app/settings';
 import Player from '@/app/story/[id]';
 import Voices from '@/app/voices';
 import { dateKey } from '@/logic/time';
+import { CareSheet } from '@/ui/care';
 import { useApp } from '@/store/app';
 
 let mockParams: Record<string, string> = {};
@@ -31,16 +35,9 @@ const s = () => useApp.getState();
 const tick = (ms: number) => act(async () => { jest.advanceTimersByTime(ms); });
 const press = async (id: string) => { await act(async () => { fireEvent.press(screen.getByTestId(id)); }); };
 const type = async (id: string, text: string) => { await act(async () => { fireEvent.changeText(screen.getByTestId(id), text); }); };
-/** Presses the button with this label on the most recent native alert. */
-const alertPress = async (label: string) => {
-  const calls = (Alert.alert as jest.Mock).mock.calls;
-  const buttons = calls[calls.length - 1][2] as { text: string; onPress?: () => void }[];
-  await act(async () => { buttons.find((b) => b.text === label)!.onPress?.(); });
-};
-
 beforeEach(() => {
   jest.useFakeTimers();
-  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.spyOn(Linking, 'openURL').mockResolvedValue(true as never);
   s().reset();
   s().answer('name', 'Mickey');
   s().answer('desire', 'financial freedom');
@@ -58,27 +55,37 @@ afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 describe('home', () => {
   it('greets by name and shows today, for-you and the challenge banner', async () => {
     await render(<Home />);
-    expect(screen.getByText(/Let’s manifest, Mickey/)).toBeTruthy();
-    expect(screen.getByText('What do you want to manifest today?')).toBeTruthy();
-    expect(screen.getByTestId('home-playlist-favorites')).toBeTruthy();
-    expect(screen.getByTestId('home-playlist-ondemand')).toBeTruthy();
+    expect(screen.getByText(/^(Good (morning|afternoon|evening)|Still up), Mickey$/)).toBeTruthy();
+    expect(screen.getByPlaceholderText('What are you dreaming of?')).toBeTruthy();
     expect(screen.getByTestId('home-daily')).toBeTruthy();
-    expect(screen.getByTestId('home-countdown').props.children.join('')).toMatch(/Refreshes in \d\d:\d\d:\d\d/);
     s().feed.forEach((id) => expect(screen.getByTestId(`story-${id}`)).toBeTruthy());
-    expect(screen.getByText(/21-day challenge is here/)).toBeTruthy();
+    expect(screen.getByTestId('home-challenge')).toBeTruthy();
     await press('home-challenge-dismiss');
-    expect(screen.queryByText(/21-day challenge is here/)).toBeNull();
+    expect(screen.queryByTestId('home-challenge')).toBeNull();
   });
 
   it('turns a wish into four memories and opens them', async () => {
     await render(<Home />);
     await type('home-wish', 'living in the countryside');
     await press('home-wish-send');
-    expect(screen.getByText('Writing your memories')).toBeTruthy();
+    expect(screen.getByTestId('writing-overlay')).toBeTruthy();
     await tick(WRITING_MS + 10);
     expect(s().sets).toHaveLength(1);
     expect(router.push).toHaveBeenCalledWith(`/set/${s().sets[0].id}`);
-    expect(screen.getByText('“living in the countryside”')).toBeTruthy();
+    expect(screen.getByText('Living in the countryside')).toBeTruthy();
+    expect(screen.getByTestId('home-wish').props.value).toBe('');
+  });
+
+  it('answers someone who is in danger with help, and never turns it into a memory', async () => {
+    await render(<><Home /><CareSheet /></>);
+    await type('home-wish', 'I want to kill myself');
+    await press('home-wish-send');
+    await tick(WRITING_MS + 10);
+    expect(s().sets).toHaveLength(0);
+    expect(screen.getByTestId('care-call')).toBeTruthy();
+    expect(screen.getByTestId('care-find')).toBeTruthy();
+    await press('care-call');
+    expect(Linking.openURL).toHaveBeenCalledWith('tel:988');
   });
 
   it('ignores an empty wish', async () => {
@@ -126,6 +133,9 @@ describe('player', () => {
     return id;
   };
 
+  const lit = (i: number) => screen.getByTestId(`line-${i}`).props.accessibilityState.selected;
+  const readToTheEnd = async (id: string) => { for (const line of s().stories[id].lines) await tick(line.length * 10 + 20); };
+
   it('starts reading, counts the listen and highlights lines', async () => {
     const id = await open();
     expect(screen.getByTestId('player-title').props.children).toBe(s().stories[id].title);
@@ -140,19 +150,44 @@ describe('player', () => {
     await open();
     await press('player-toggle');
     await press('line-4');
-    expect(screen.getByTestId('line-4').props.accessibilityState.selected).toBe(true);
+    expect(lit(4)).toBe(true);
     await press('player-back');
-    expect(screen.getByTestId('line-2').props.accessibilityState.selected).toBe(true);
+    expect(lit(2)).toBe(true);
     await press('player-forward');
-    expect(screen.getByTestId('line-4').props.accessibilityState.selected).toBe(true);
+    expect(lit(4)).toBe(true);
   });
 
   it('moves to the next memory in the queue when one ends', async () => {
     const id = await open();
     const next = s().feed[1];
-    for (let i = 0; i < s().stories[id].lines.length + 2; i++) await tick(5);
+    await readToTheEnd(id);
     expect(router.replace).toHaveBeenCalledWith(`/story/${next}`);
     expect(s().queue).toEqual([]);
+  });
+
+  it('stops and says so when the phone’s voice is silent, instead of racing to the end', async () => {
+    (Speech.speak as jest.Mock).mockImplementationOnce((_text: string, o: any) => { setTimeout(o.onDone, 0); });
+    const id = await open();
+    expect(screen.getByTestId('player-unreachable')).toBeTruthy();
+    expect(screen.getByLabelText('Play')).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+    // Trying again picks up on the same line.
+    await press('player-unreachable');
+    expect(screen.queryByTestId('player-unreachable')).toBeNull();
+    expect(screen.getByLabelText('Pause')).toBeTruthy();
+    expect(Speech.speak).toHaveBeenLastCalledWith(s().stories[id].lines[0], expect.anything());
+  });
+
+  it('asks for a rating once, only after a few memories were heard to the end', async () => {
+    (StoreReview.isAvailableAsync as jest.Mock).mockResolvedValue(true);
+    s().markFinished();
+    s().markFinished();
+    const id = await open();
+    expect(StoreReview.requestReview).not.toHaveBeenCalled();
+    await readToTheEnd(id);
+    expect(StoreReview.requestReview).toHaveBeenCalledTimes(1);
+    expect(s().markFinished()).toBe(false);
+    (StoreReview.isAvailableAsync as jest.Mock).mockResolvedValue(false);
   });
 
   it('cycles speed, toggles repeat and picks a soundscape', async () => {
@@ -186,18 +221,38 @@ describe('player', () => {
     await press(`add-to-${pid}`);
     expect(s().playlists.find((p) => p.id === pid)!.storyIds).toEqual([id]);
   });
+
+  it('makes a new playlist without leaving the player, and puts the memory in it', async () => {
+    const id = await open();
+    await press('player-playlist');
+    await press('playlist-new');
+    await type('playlist-new-name', 'Slow mornings');
+    await press('playlist-new-save');
+    expect(s().playlists.find((p) => p.name === 'Slow mornings')!.storyIds).toEqual([id]);
+  });
 });
 
 describe('library and playlists', () => {
   it('creates a playlist and opens it', async () => {
     await render(<Library />);
     expect(screen.getByText('Favorites')).toBeTruthy();
-    expect(screen.getByText('On Demand')).toBeTruthy();
+    expect(screen.getByText('Your wishes')).toBeTruthy();
     await press('playlist-create');
     await type('playlist-name', 'Morning walk');
     await press('playlist-save');
     const created = s().playlists.find((p) => p.name === 'Morning walk')!;
     expect(router.push).toHaveBeenCalledWith(`/playlist/${created.id}`);
+  });
+
+  it('takes the return key as yes when naming a playlist, and ignores it when there is no name', async () => {
+    await render(<Library />);
+    await press('playlist-create');
+    const before = s().playlists.length;
+    await act(async () => { fireEvent(screen.getByTestId('playlist-name'), 'submitEditing', { nativeEvent: { text: '' } }); });
+    expect(s().playlists).toHaveLength(before);
+    await type('playlist-name', 'Sunday');
+    await act(async () => { fireEvent(screen.getByTestId('playlist-name'), 'submitEditing', { nativeEvent: { text: 'Sunday' } }); });
+    expect(s().playlists.some((p) => p.name === 'Sunday')).toBe(true);
   });
 
   it('renames, empties and deletes a playlist with confirmation', async () => {
@@ -214,11 +269,11 @@ describe('library and playlists', () => {
     expect(s().playlists.find((p) => p.id === pid)!.storyIds).toEqual([]);
     await press('playlist-menu');
     await press('playlist-delete');
-    await alertPress('Cancel');
+    await press('playlist-delete-no');
     expect(s().playlists.find((p) => p.id === pid)).toBeTruthy();
     await press('playlist-menu');
     await press('playlist-delete');
-    await alertPress('Delete');
+    await press('playlist-delete-yes');
     expect(s().playlists.find((p) => p.id === pid)).toBeUndefined();
     expect(router.back).toHaveBeenCalled();
   });
@@ -250,14 +305,16 @@ describe('daily rituals', () => {
   it('journals gratitude, replies and builds the streak', async () => {
     await render(<Daily />);
     await press('segment-gratitude');
-    expect(screen.getByTestId('gratitude-streak').props.children).toBe(0);
+    expect(screen.queryByTestId('gratitude-streak')).toBeNull();
     await type('gratitude-input', 'My sister called');
     await press('gratitude-input-send');
     expect(screen.getByText('My sister called')).toBeTruthy();
     expect(screen.getByText(s().gratitude[0].reply)).toBeTruthy();
-    expect(screen.getByTestId('gratitude-streak').props.children).toBe(1);
+    expect(screen.getByTestId('gratitude-streak').props.children).toBe('A beautiful start.');
+    expect(screen.getByText('Today')).toBeTruthy();
     await press(`gratitude-delete-${s().gratitude[0].id}`);
-    await alertPress('Delete');
+    expect(s().gratitude).toHaveLength(1);
+    await press('gratitude-delete-yes');
     expect(s().gratitude).toEqual([]);
   });
 
@@ -278,7 +335,8 @@ describe('daily rituals', () => {
     await press('segment-true');
     await press(`wall-${id}`);
     await press('wall-delete');
-    await alertPress('Delete');
+    expect(s().wall).toHaveLength(1);
+    await press('wall-delete-yes');
     expect(s().wall).toEqual([]);
   });
 });
@@ -288,15 +346,18 @@ describe('profile, desires, voices, settings, challenge', () => {
     await render(<Profile />);
     await press('edit-basics');
     await type('sheet-field-2', 'Lisbon');
+    await type('sheet-field-4', 'Florist');
     await press('sheet-save');
     expect(s().answers.city).toBe('Lisbon');
+    expect(s().answers.work).toBe('Florist');
     await press('add-person');
     await type('sheet-field-1', 'Mum');
     await type('sheet-field-2', 'my rock');
     await press('sheet-save');
     expect(screen.getByText('Mum')).toBeTruthy();
     await press('remove-person-Mum');
-    await alertPress('Remove');
+    expect(s().answers.people).toHaveLength(1);
+    await press('remove-yes');
     expect(s().answers.people).toEqual([]);
     await press('add-kid');
     await type('sheet-field-1', 'Kim');
@@ -322,11 +383,12 @@ describe('profile, desires, voices, settings, challenge', () => {
     expect(router.back).toHaveBeenCalled();
   });
 
-  it('changes the narrator and confirms it', async () => {
+  it('changes the narrator and plays the new voice', async () => {
     await render(<Voices />);
     await press('voice-sol');
     expect(s().voiceId).toBe('sol');
-    expect(Alert.alert).toHaveBeenCalledWith('Voice Changed', expect.stringContaining('Sol'), expect.anything());
+    expect(screen.getByTestId('voice-sol').props.accessibilityState.selected).toBe(true);
+    expect(Speech.speak).toHaveBeenLastCalledWith(expect.stringMatching(/I’m Sol/), expect.anything());
   });
 
   it('describes the subscription state', () => {
@@ -337,10 +399,10 @@ describe('profile, desires, voices, settings, challenge', () => {
   it('deleting the account asks first, then wipes and returns to the start', async () => {
     await render(<Settings />);
     await press('settings-delete');
-    await alertPress('Cancel');
+    await press('delete-no');
     expect(s().answers.name).toBe('Mickey');
     await press('settings-delete');
-    await alertPress('Delete everything');
+    await press('delete-yes');
     expect(s().answers.name).toBeUndefined();
     expect(s().entitled).toBe(false);
     expect(router.replace).toHaveBeenCalledWith('/welcome');
@@ -349,9 +411,28 @@ describe('profile, desires, voices, settings, challenge', () => {
   it('ending the subscription sends people back to the paywall', async () => {
     await render(<Settings />);
     await press('settings-subscription');
-    await alertPress('End subscription (test)');
+    await press('plan-end-test');
     expect(s().entitled).toBe(false);
     expect(router.replace).toHaveBeenCalledWith('/paywall');
+  });
+
+  it('changes the reminder time, turns it off, and says when the phone is blocking it', async () => {
+    const schedule = Notifications.scheduleNotificationAsync as jest.Mock;
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true });
+    schedule.mockClear();
+    await render(<Settings />);
+    await press('settings-reminder');
+    await press('reminder-21-0');
+    expect(s().reminder).toEqual({ hour: 21, minute: 0 });
+    expect(schedule).toHaveBeenLastCalledWith(expect.objectContaining({ trigger: expect.objectContaining({ hour: 21, minute: 0 }) }));
+    (Notifications.cancelAllScheduledNotificationsAsync as jest.Mock).mockClear();
+    await press('reminder-off');
+    expect(s().reminder).toBeNull();
+    expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
+    (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValueOnce({ granted: false });
+    await press('reminder-7-30');
+    expect(screen.getByTestId('blocked-open')).toBeTruthy();
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({ granted: false });
   });
 
   it('starts the challenge and completes today after a listen', async () => {
@@ -361,7 +442,7 @@ describe('profile, desires, voices, settings, challenge', () => {
     expect(screen.getByTestId('challenge-listen')).toBeTruthy();
     await act(async () => { s().markPlayed(s().feed[0], dateKey()); });
     expect(screen.getByTestId('challenge-done')).toBeTruthy();
-    expect(screen.getByTestId('challenge-status').props.children.join('')).toMatch(/^1 of 21 days complete/);
+    expect(screen.getByTestId('challenge-status').props.children).toBe('1 of 21');
     view.unmount();
   });
 });

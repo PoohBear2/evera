@@ -1,4 +1,4 @@
-import { discount, FALLBACK_MONTHLY, FALLBACK_OFFER, FALLBACK_YEARLY, perWeek, planName, saving, offerFrom, priceLine, subscriptionLine, termsLine } from '@/logic/offer';
+import { FALLBACK_MONTHLY, FALLBACK_OFFER, FALLBACK_YEARLY, perWeek, planName, saving, offerFrom, priceLine, subscriptionLine, termsLine } from '@/logic/offer';
 import { __setStore, currentOffer, currentPlans, ENTITLEMENT, loadOffers, explainPurchase, loadOffer, PLAN, reasonFor, restorePurchases, subscribe, syncEntitlement } from '@/services/purchases';
 import { useApp } from '@/store/app';
 
@@ -48,7 +48,7 @@ describe('App Store purchases through RevenueCat', () => {
     const res = await subscribe();
     expect(res).toEqual({ ok: false, reason: 'failed' });
     expect(useApp.getState().entitled).toBe(false);
-    expect(explainPurchase(res.reason)?.title).toBe('Purchase did not go through');
+    expect(explainPurchase(res.reason)?.title).toBe('That didn’t go through');
   });
 
   it('does not unlock while a purchase is waiting for approval', async () => {
@@ -113,11 +113,11 @@ describe('App Store purchases through RevenueCat', () => {
   it('follows whatever is configured in App Store Connect', () => {
     const monthly = offerFrom({ displayPrice: '$12.99', subscriptionPeriodUnitIOS: 'month', subscriptionPeriodNumberIOS: '1' })!;
     expect(monthly).toEqual({ price: '$12.99', period: 'month', periodCount: 1 });
-    expect(termsLine(monthly)).toBe('$12.99 per month, renewing automatically until you cancel.');
+    expect(termsLine(monthly)).toBe('Evera Unlimited, $12.99 per month. Renews automatically. Cancel anytime.');
 
     const sevenDays = offerFrom({ displayPrice: '$4.99', subscriptionPeriodUnitIOS: 'day', subscriptionPeriodNumberIOS: 7 })!;
     expect(sevenDays).toEqual({ price: '$4.99', period: 'week', periodCount: 1 });
-    expect(termsLine(sevenDays)).toBe('$4.99 per week, renewing automatically until you cancel.');
+    expect(termsLine(sevenDays)).toBe('Evera Unlimited, $4.99 per week. Renews automatically. Cancel anytime.');
 
     const quarterly = offerFrom({ displayPrice: '€19.99', subscriptionPeriodUnitIOS: 'month', subscriptionPeriodNumberIOS: '3' })!;
     expect(priceLine(quarterly)).toBe('€19.99 every 3 months');
@@ -127,8 +127,9 @@ describe('App Store purchases through RevenueCat', () => {
   });
 
   it('advertises no discount for a plan on its own', () => {
-    expect(discount({ price: '€6.99', period: 'week', periodCount: 1 })).toBeNull();
-    expect(discount({ price: '$12.99', period: 'month', periodCount: 1 })).toBeNull();
+    const alone = { price: '€6.99', period: 'week' as const, periodCount: 1, amount: 6.99, currency: 'EUR' };
+    expect(saving(alone, [alone])).toBe(0);
+    expect(saving({ price: '$12.99', period: 'month', periodCount: 1 }, [])).toBe(0);
   });
 
   it('offers yearly, monthly and weekly with every price read from the store', async () => {
@@ -148,7 +149,7 @@ describe('App Store purchases through RevenueCat', () => {
     __setStore(fakeStore({ getOfferings: jest.fn(async () => ({ current: { availablePackages: [{ product: product(PLAN.id, '$5.99', 5.99, 'P1W', 'USD', null) }] } })) }));
     await loadOffers();
     expect(currentPlans().map((p) => p.id)).toEqual(['evera_weekly']);
-    expect(termsLine(currentOffer())).toBe('$5.99 per week, renewing automatically until you cancel.');
+    expect(termsLine(currentOffer())).toBe('Evera Unlimited, $5.99 per week. Renews automatically. Cancel anytime.');
   });
 
   it('buys the plan that was picked and remembers it for Settings', async () => {
@@ -165,11 +166,8 @@ describe('App Store purchases through RevenueCat', () => {
     expect(saving(FALLBACK_YEARLY, all)).toBe(83);
     expect(saving(FALLBACK_MONTHLY, all)).toBe(29);
     expect(saving(FALLBACK_OFFER, all)).toBe(0);
-    expect(discount(FALLBACK_YEARLY, all)).toEqual({ badge: 'Yearly discount · save 83%', line: 'That is $0.96 a week instead of $5.99.' });
-    expect(discount(FALLBACK_OFFER, all)).toBeNull();
     expect(saving({ ...FALLBACK_YEARLY, currency: 'EUR' }, all)).toBe(0);
     expect(saving({ price: '$49.99', period: 'year', periodCount: 1 }, all)).toBe(0);
-    expect(discount({ price: '$5.99', period: 'week', periodCount: 1, amount: 5.99, currency: 'USD' }, all)).toBeNull();
   });
 
   it('maps RevenueCat errors to reasons', () => {

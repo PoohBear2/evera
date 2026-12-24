@@ -97,8 +97,8 @@ describe('quiz validation', () => {
     expect(validate(stepById('age'), '28')).toBeNull();
     expect(validate(stepById('age'), '121')).toBeTruthy();
   });
-  it('requires at least one person and one priority', () => {
-    expect(validate(stepById('people'), [])).toBeTruthy();
+  it('lets someone with nobody to add carry on, but asks for one priority', () => {
+    expect(validate(stepById('people'), [])).toBeNull();
     expect(validate(stepById('people'), [{ id: '1', name: 'Mum', note: '' }])).toBeNull();
     expect(validate(stepById('priorities'), [])).toBeTruthy();
     expect(validate(stepById('priorities'), ['Love'])).toBeNull();

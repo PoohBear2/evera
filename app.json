@@ -11,12 +11,14 @@
       "bundleIdentifier": "com.jerryzhou.evera",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Add a photo to a moment on your wall."
+        "NSPhotoLibraryUsageDescription": "Evera adds the photo you choose to your vision wall.",
+        "NSCameraUsageDescription": "Evera doesn’t use your camera. Photos for your vision wall come from your library."
       },
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
-      }
+      },
+      "deploymentTarget": "17.0"
     },
     "android": {
       "adaptiveIcon": {
@@ -38,7 +40,12 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "sitemap": false
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -50,9 +57,21 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Evera records a short sample, only when you ask it to, so your memories can be read in your own voice."
+          "microphonePermission": "Evera listens only when you tap the microphone, so you can speak your wishes instead of typing them."
         }
-      ]
+      ],
+      "expo-image",
+      "expo-status-bar",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Evera listens only when you tap the microphone, so you can speak your wishes instead of typing them.",
+          "speechRecognitionPermission": "Evera turns what you say into words, so it can write your memories."
+        }
+      ],
+      "expo-asset",
+      "react-native-blob-util",
+      "@kesha-antonov/react-native-background-downloader"
     ],
     "experiments": {
       "typedRoutes": false,

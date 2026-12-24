@@ -1,5 +1,10 @@
 """
-Builds the App Store screenshots from raw simulator captures in store/raw/.
+Builds the App Store screenshots from captures of the app in store/raw/.
+iPhone captures (1206x2622) come straight from the Simulator with its clock set for the occasion:
+  xcrun simctl status_bar <device> override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3
+  xcrun simctl io <device> screenshot --mask=ignored store/raw/iphone-home.png
+The camera cutout is not part of a capture, so it is drawn here.
+iPad captures come from the web build at iPad size, which has no status bar, so that is drawn here too.
   python3 store/make_screenshots.py
 Output: store/screenshots/iphone-6.9 (1320x2868), iphone-6.3 (1206x2622, the size App Store Connect asks for) and ipad-13 (2064x2752).
 """
@@ -9,27 +14,26 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).parent
 FONTS = ROOT.parent / "node_modules/@expo-google-fonts"
-SERIF = FONTS / "instrument-serif/400Regular/InstrumentSerif_400Regular.ttf"
-SERIF_I = FONTS / "instrument-serif/400Regular_Italic/InstrumentSerif_400Regular_Italic.ttf"
+BOLD = FONTS / "figtree/600SemiBold/Figtree_600SemiBold.ttf"
+SERIF = FONTS / "newsreader/500Medium/Newsreader_500Medium.ttf"
 SANS = FONTS / "figtree/500Medium/Figtree_500Medium.ttf"
-BOLD = FONTS / "figtree/800ExtraBold/Figtree_800ExtraBold.ttf"
-INK, MUTED = (46, 26, 46), (122, 92, 118)
+INK, MUTED = (43, 20, 48), (122, 92, 118)
 
-# (raw capture, headline with *italic* emphasis, line under it). The first three are what search results show.
+# (raw capture, headline, line under it). The first three are what search results show.
 SHOTS = [
     ("home", "Your future.\nRead to you.", ""),
-    ("set", "One wish.\nFour stories.", ""),
-    ("daily", "Daily\naffirmations.", ""),
+    ("set", "One wish.\nFour memories.", ""),
+    ("daily", "A kind word,\nevery day.", ""),
     ("player", "Close your eyes.\nListen.", ""),
-    ("voices", "Voices that\ncalm you.", ""),
-    ("library", "Your favorites.\nOne tap.", ""),
+    ("voices", "Choose who\nreads to you.", ""),
+    ("library", "Keep the ones\nyou love.", ""),
 ]
 TILTED = "home"  # the opening shot leans, the rest stand straight
 SIZES = {"iphone-6.9": (1320, 2868, "iphone"), "iphone-6.3": (1206, 2622, "iphone"), "ipad-13": (2064, 2752, "ipad")}
 
 
 def gradient(w, h):
-    top, mid, bottom = (252, 238, 232), (246, 214, 226), (227, 161, 194)
+    top, mid, bottom = (253, 247, 241), (250, 228, 220), (238, 190, 202)
     img = Image.new("RGB", (w, h))
     px = img.load()
     for y in range(h):
@@ -51,11 +55,30 @@ def rounded(img, radius):
 
 def headline(draw, text, w, y, size):
     for line in text.split("\n"):
-        font = ImageFont.truetype(str(BOLD), size)
+        font = ImageFont.truetype(str(SERIF), size)
         tw = draw.textlength(line, font=font)
         draw.text(((w - tw) / 2, y), line, font=font, fill=INK)
         y += int(size * 1.12)
     return y
+
+
+def cutout(shot):
+    """The black pill at the top of an iPhone."""
+    w = shot.width
+    ImageDraw.Draw(shot).rounded_rectangle([w // 2 - 188, 42, w // 2 + 188, 153], 56, fill=(0, 0, 0))
+
+
+def ipad_bar(shot, light):
+    d, w = ImageDraw.Draw(shot), shot.width
+    ink = (255, 249, 242) if light else INK
+    d.text((44, 14), "9:41 PM", font=ImageFont.truetype(str(BOLD), 25), fill=ink)
+    x, y = w - 98, 19
+    d.rounded_rectangle([x, y, x + 48, y + 22], 7, outline=ink, width=2)
+    d.rounded_rectangle([x + 4, y + 4, x + 44, y + 18], 4, fill=ink)
+    d.rounded_rectangle([x + 50, y + 8, x + 53, y + 14], 1.5, fill=ink)
+    for i in range(4):
+        bx = x - 52 + i * 9
+        d.rounded_rectangle([bx, y + 15 - i * 4.5, bx + 6, y + 21], 1.5, fill=ink)
 
 
 def compose(raw: Path, title: str, sub: str, w: int, h: int, kind: str, tilt: float = 0) -> Image.Image:
@@ -69,6 +92,10 @@ def compose(raw: Path, title: str, sub: str, w: int, h: int, kind: str, tilt: fl
     top = y + int(size * (1.05 if sub else 0.5))
 
     shot = Image.open(raw).convert("RGB")
+    if kind == "iphone":
+        cutout(shot)
+    else:
+        ipad_bar(shot, light=raw.stem.endswith("player"))
     dw = int(w * (0.78 if kind == "iphone" else 0.74))
     dh = int(dw * shot.height / shot.width)
     shot = shot.resize((dw, dh), Image.LANCZOS)

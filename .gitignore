@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# the reading voice, fetched by scripts/get-voice.mjs
+/assets/voice/

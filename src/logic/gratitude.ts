@@ -1,16 +1,24 @@
+import { shape } from './listen';
 import { hash } from './rng';
 
 const REPLIES = [
-  'I love that you noticed this. The life you are building is made of moments exactly like it.',
-  'Hold onto that one. It is proof that good things already know where to find you.',
-  'That is a beautiful thing to be thankful for. Noticing it is how more of it arrives.',
-  'Thank you for sharing that with me. Future you is smiling at this entry.',
-  'Small, real and yours. That is what a good life is made of.',
+  'I love that you noticed this.',
+  'Hold on to this one. It’s yours.',
+  'What a lovely thing to carry into tomorrow.',
+  'Thank you for sharing that with me.',
+  'Small, real and beautiful.',
+  'That made me smile too.',
+];
+const TENDER = [
+  'That sounds like a lot. I’m glad you’re here.',
+  'Thank you for being honest. Be gentle with yourself tonight.',
+  'Even noticing one good thing today took strength.',
 ];
 
-export const gratitudeReply = (text: string, name?: string) => {
-  const reply = REPLIES[hash(text) % REPLIES.length];
-  return name ? `${name}, ${reply.charAt(0).toLowerCase()}${reply.slice(1)}`.replace(/^(\w+), i love/, '$1, I love') : reply;
+/** A short, warm answer to an entry. Someone writing through a hard day gets tenderness, not cheer. */
+export const gratitudeReply = (text: string) => {
+  const list = shape(text) === 'heavy' ? TENDER : REPLIES;
+  return list[hash(text) % list.length];
 };
 
 export const GRATITUDE_PROMPTS = [

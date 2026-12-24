@@ -84,7 +84,7 @@ describe('onboarding answers', () => {
     expect(s().daily?.day).toBe('2026-11-21');
     expect(s().stories[s().daily!.storyId]).toBeTruthy();
     const names = s().playlists.map((p) => p.name);
-    expect(names).toEqual(expect.arrayContaining(['Favorites', 'On Demand']));
+    expect(names).toEqual(expect.arrayContaining(['Favorites', 'Your wishes']));
   });
   it('refreshes the daily memory when the day changes', () => {
     finishOnboarding();
@@ -98,10 +98,10 @@ describe('onboarding answers', () => {
 
 describe('manifesting stories', () => {
   beforeEach(finishOnboarding);
-  it('creates a set of four stories filed under On Demand', () => {
+  it('creates a set of four stories filed under Your wishes', () => {
     const set = s().manifest('living in the countryside');
     expect(set.storyIds).toHaveLength(4);
-    set.storyIds.forEach((id) => expect(s().stories[id].prompt).toBe('living in the countryside'));
+    set.storyIds.forEach((id) => expect(s().stories[id].prompt).toBe('Living in the countryside'));
     const onDemand = s().playlists.find((p) => p.system === 'ondemand')!;
     expect(onDemand.storyIds).toEqual(expect.arrayContaining(set.storyIds));
     expect(s().sets[0].id).toBe(set.id);

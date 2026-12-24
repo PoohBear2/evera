@@ -35,14 +35,6 @@ export function pickNarrator(a: Answers): string {
   return l ? BY_LEAN[l] : 'aurora';
 }
 
-export function narratorReason(a: Answers): string {
-  const l = lean(a);
-  if (l === 'calm') return 'Chosen for you: slow and soft, because you asked for more ease.';
-  if (l === 'drive') return 'Chosen for you: light and sure, for the life you are building.';
-  if (l === 'love') return 'Chosen for you: warm and close, for the love you described.';
-  return 'Chosen for you: warm, close and unhurried.';
-}
-
 /** How a memory should be read. pace is a multiplier on natural speech and never above 1. */
 export type Mood = { id: 'tender' | 'calm' | 'bright' | 'grounded'; pace: number; pitch: number; stability: number; style: number };
 

@@ -27,12 +27,12 @@ export function newVoiceId(random: () => number = Math.random) {
 }
 
 const REASONS: Record<string, string> = {
-  too_short: 'That was a little short. Read the whole passage, slowly, and try again.',
-  too_quiet: 'I could barely hear you. Hold the phone a little closer and try again.',
-  too_loud: 'That came through too loud. Hold the phone a little further away and try again.',
-  unreadable: 'That recording did not come through. Please try again.',
+  too_short: 'So close. Read it all the way through, nice and slow.',
+  too_quiet: 'I could barely hear you. Come a little closer.',
+  too_loud: 'That came through strong. Hold the phone a little further away.',
+  unreadable: 'That one didn’t come through. Let’s try once more.',
 };
 /** Turns the voice studio's refusal into something kind to say. */
-export const explain = (reason: string | undefined) => REASONS[reason ?? ''] ?? 'I could not reach the voice studio just now. You can try again, or carry on and I will choose a voice for you.';
+export const explain = (reason: string | undefined) => REASONS[reason ?? ''] ?? 'I can’t reach the studio right now. Try again, or choose another voice.';
 
 export const clock = (seconds: number) => `0:${String(Math.max(0, Math.floor(seconds))).padStart(2, '0')}`;

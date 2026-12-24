@@ -112,9 +112,9 @@ export function reasonFor(e: unknown): PurchaseReason {
 
 export function explainPurchase(reason?: PurchaseReason): { title: string; body: string } | null {
   if (reason === 'cancelled') return null;
-  if (reason === 'pending') return { title: 'Waiting for approval', body: 'Your purchase needs approval. Evera unlocks as soon as it goes through.' };
-  if (reason === 'unavailable') return { title: 'App Store unavailable', body: 'We could not reach the App Store. Check your connection and try again.' };
-  return { title: 'Purchase did not go through', body: 'Nothing was charged. Please try again.' };
+  if (reason === 'pending') return { title: 'Waiting for approval', body: 'Evera opens the moment it goes through.' };
+  if (reason === 'unavailable') return { title: 'The App Store isn’t answering', body: 'Check your connection and try once more.' };
+  return { title: 'That didn’t go through', body: 'Nothing was charged. Try once more when you’re ready.' };
 }
 
 const OFFER_KEY = 'evera-offers';

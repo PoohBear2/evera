@@ -2,14 +2,19 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 export const dateKey = (d: Date = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export function msUntilMidnight(now: Date = new Date()): number {
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  return next.getTime() - now.getTime();
-}
+/** How to say hello at this hour. */
+export const greeting = (hour: number) => (hour < 5 ? 'Still up' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
-export function formatCountdown(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** A saved day as people say it: "Today", "Yesterday", "Tuesday", "December 3". */
+export function friendlyDay(key: string, today: string): string {
+  const ago = daysBetween(key, today);
+  if (ago === 0) return 'Today';
+  if (ago === 1) return 'Yesterday';
+  const [y, m, d] = key.split('-').map(Number);
+  if (ago > 1 && ago < 7) return DAYS[new Date(y, m - 1, d).getDay()];
+  return `${MONTHS[m - 1]} ${d}${y === Number(today.slice(0, 4)) ? '' : `, ${y}`}`;
 }
 
 /** Whole days from key a to key b (b - a), using calendar dates. */

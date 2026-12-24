@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { useApp } from '@/store/app';
 import { openStory } from '@/ui/hooks';
@@ -14,23 +14,24 @@ export default function SetScreen() {
   const set = useApp((s) => s.sets.find((x) => x.id === id));
   const stories = useApp((s) => s.stories);
   const first = set?.storyIds[0];
+  // Two rows fill the page on a tall screen, and scroll on a short one.
+  const card = Math.max(232, Math.min(420, (useWindowDimensions().height - 440) / 2));
   useEffect(() => { if (first) warmStories([useApp.getState().stories[first]]); }, [first]);
-  if (!set) return <Screen><Header onBack={() => router.back()} /><Txt>These memories are no longer here.</Txt></Screen>;
+  if (!set) return <Screen><Header onBack={() => router.back()} /><Txt style={{ color: C.muted }}>These memories have moved on.</Txt></Screen>;
   return (
     <Screen>
-      <Header title="Your memories" onBack={() => router.back()} />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 30 }}>
-        <Txt style={{ fontFamily: F.serifItalic, fontSize: 26, lineHeight: 33 }}>“{set.prompt}”</Txt>
-        <Txt style={{ color: C.muted, marginTop: 6, marginBottom: 18 }}>Four ways this already happened. Saved to On Demand.</Txt>
-        <View testID="set-grid" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+      <Header onBack={() => router.back()} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+        <Txt testID="set-prompt" style={{ fontFamily: F.serifItalic, fontSize: 29, lineHeight: 37, letterSpacing: -0.3 }}>{set.prompt}</Txt>
+        <View testID="set-grid" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 24 }}>
           {set.storyIds.map((sid) => stories[sid] && (
-            <View key={sid} style={{ width: '47.8%' }}>
-              <StoryCard story={stories[sid]} width="100%" height={230} onPress={() => openStory(sid, set.storyIds)} />
+            <View key={sid} style={{ flexGrow: 1, flexBasis: '46%' }}>
+              <StoryCard story={stories[sid]} width="100%" height={card} onPress={() => openStory(sid, set.storyIds)} />
             </View>
           ))}
         </View>
-        <Button testID="set-play-all" label="Play all four" icon="play" onPress={() => openStory(set.storyIds[0], set.storyIds)} style={{ marginTop: 22 }} />
       </ScrollView>
+      <Button testID="set-play-all" label="Listen" icon="play" onPress={() => openStory(set.storyIds[0], set.storyIds)} />
     </Screen>
   );
 }

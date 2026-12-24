@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { estimateSeconds, Story } from '@/logic/stories';
 import { dateKey } from '@/logic/time';
 import { moodFor } from '@/logic/narrator';
+import { readyToListen } from '@/services/audioMode';
 import { AudioNarration, Narration } from '@/services/narration';
 import { neuralReady, openClip, synthesize, warm } from '@/services/neural';
+import { prepare, Reading, readerReady } from '@/services/reader';
 import { pauseSoundscape, playSoundscape, stopSoundscape } from '@/services/soundscape';
 import { activeNarrator, deviceSpeaker, resolveVoice } from '@/services/voices';
 import { useApp } from '@/store/app';
@@ -31,25 +33,31 @@ export function usePlayer(story: Story | undefined, onEnd: () => void) {
   const [unreachable, setUnreachable] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const estimated = useMemo(() => (story ? story.lines.map((l) => estimateSeconds([l], 1)) : []), [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const durations = engine?.durations ?? estimated;
+  const [lengths, setLengths] = useState<Record<string, number>>({});
+  const durations = engine?.durations ?? (story ? story.lines.map((l, i) => lengths[l] ?? estimated[i]) : []);
   const total = durations.reduce((a, b) => a + b, 0);
 
   useEffect(() => {
     if (!story) return;
     let alive = true;
     let made: Engine | null = null;
+    let opening: Reading | null = null;
     setIndex(0);
     setEngine(null);
+    setLengths({});
     setProgress(0);
     setUnreachable(false);
     const events = {
       onLine: (i: number) => { setIndex(i); setLineElapsed(0); },
       onState: setPlaying,
       onEnd: () => { setIndex(0); end.current(); },
+      onError: () => setUnreachable(true),
     };
     const n = activeNarrator(useApp.getState());
     const mood = moodFor(story);
     (async () => {
+      await readyToListen();
+      if (!alive) return;
       let next: Engine | null = null;
       if (neuralReady()) {
         try {
@@ -61,6 +69,18 @@ export function usePlayer(story: Story | undefined, onEnd: () => void) {
           // A studio voice was promised, so never swap in the phone's robotic one: say so and let them retry.
           if (alive) setUnreachable(true);
           return;
+        }
+      }
+      if (!next && readerReady()) {
+        const reading = new Reading(story.lines, n, mood, (line, seconds) => { if (alive) setLengths((all) => ({ ...all, [line]: seconds })); });
+        opening = reading;
+        try {
+          await reading.begin();
+          if (!alive) return;
+          next = { kind: 'studio', n: new Narration(reading, story.lines, events), base: 1 };
+        } catch {
+          reading.close();
+          if (!alive) return;
         }
       }
       if (!next) {
@@ -81,7 +101,8 @@ export function usePlayer(story: Story | undefined, onEnd: () => void) {
     })();
     return () => {
       alive = false;
-      made?.n.dispose();
+      if (made) made.n.dispose();
+      else opening?.close();
       stopSoundscape();
     };
   }, [key, voiceId, ownId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -106,8 +127,8 @@ export function usePlayer(story: Story | undefined, onEnd: () => void) {
   const before = durations.slice(0, index).reduce((a, b) => a + b, 0);
   const elapsed = Math.min(total, before + Math.min(lineElapsed, durations[index] ?? 0));
   return {
-    index, playing, elapsed, total, preparing: !!story && !engine && !unreachable, unreachable, retry: () => setAttempt((a) => a + 1), progress, studio: neuralReady(), voice: engine?.kind,
-    toggle: () => engine?.n.toggle(),
+    index, playing, elapsed, total, preparing: !!story && !engine && !unreachable, unreachable, retry: () => { if (!engine) return setAttempt((a) => a + 1); setUnreachable(false); engine.n.play(); }, progress, studio: neuralReady() || readerReady(), voice: engine?.kind,
+    toggle: () => { setUnreachable(false); engine?.n.toggle(); },
     skip: (d: number) => engine?.n.skip(d),
     seek: (i: number) => engine?.n.seek(i),
   };
@@ -115,7 +136,12 @@ export function usePlayer(story: Story | undefined, onEnd: () => void) {
 
 /** Start recording these memories in the chosen voice before anyone taps them. */
 export function warmStories(stories: (Story | undefined)[]) {
-  if (!neuralReady()) return;
   const n = activeNarrator(useApp.getState());
+  if (!neuralReady()) {
+    // The voice inside the phone is quick, so only the opening of the likeliest one is made early.
+    const next = stories.find(Boolean);
+    if (next) prepare(next.lines, n, moodFor(next));
+    return;
+  }
   for (const s of stories) if (s) warm(s.lines, n, moodFor(s));
 }

@@ -1,24 +1,40 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, BackHandler, Platform } from 'react-native';
 
-import { dateKey, msUntilMidnight } from '@/logic/time';
+import { dateKey } from '@/logic/time';
 import { Setup } from '@/logic/summary';
 import { SOUNDSCAPES } from '@/services/soundscape';
 import { activeNarrator } from '@/services/voices';
-import { AppState, gate, useApp } from '@/store/app';
+import { AppState as Saved, gate, useApp } from '@/store/app';
 
-/** Today's date key, refreshed every second so screens roll over at midnight. */
+/** Today's date and hour, checked twice a minute so screens roll over at midnight without redrawing every second. */
 export function useClock() {
-  const [now, setNow] = useState(() => new Date());
+  const read = () => { const now = new Date(); return { today: dateKey(now), hour: now.getHours() }; };
+  const [now, setNow] = useState(read);
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
+    const tick = () => setNow((old) => { const next = read(); return next.today === old.today && next.hour === old.hour ? old : next; });
+    const t = setInterval(tick, 30_000);
+    // Coming back the next morning should already feel like the next morning.
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') tick(); });
+    return () => { clearInterval(t); sub.remove(); };
   }, []);
-  return { today: dateKey(now), untilMidnight: msUntilMidnight(now) };
+  return now;
+}
+
+/** Android's own back button does what the arrow on screen does, instead of leaving the app halfway through. */
+export function useBackButton(back: () => void) {
+  const latest = useRef(back);
+  latest.current = back;
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { latest.current(); return true; });
+    return () => sub.remove();
+  }, []);
 }
 
 /** The session the listener built, in words: narrator, sound and time, read from their real settings. */
-export const setupOf = (s: Pick<AppState, 'voiceId' | 'ownVoice' | 'soundscape' | 'reminder'>): Setup => ({
+export const setupOf = (s: Pick<Saved, 'voiceId' | 'ownVoice' | 'soundscape' | 'reminder'>): Setup => ({
   voice: activeNarrator(s).name,
   sound: s.soundscape === 'none' ? null : SOUNDSCAPES.find((x) => x.id === s.soundscape)?.name ?? null,
   at: s.reminder,

@@ -1,5 +1,5 @@
 import { emptyAnswers } from '@/logic/quiz';
-import { moodFor, narratorReason, pickNarrator } from '@/logic/narrator';
+import { moodFor, pickNarrator } from '@/logic/narrator';
 import { Story } from '@/logic/stories';
 import { AudioHandle, AudioNarration } from '@/services/narration';
 import { buildLocalRequest, buildSpeechRequest, LibraryVoice, lineStarts, pickNeuralVoice, pollSpeech, scriptFor, SpeakReply } from '@/services/neural';
@@ -30,12 +30,9 @@ describe('choosing a narrator from the quiz', () => {
     expect(pickNarrator({ ...emptyAnswers(), priorities: ['Love', 'Career'], loveFeeling: 'chosen' })).toBe('aurora');
   });
 
-  it('only ever auto-picks feminine voices and can say why', () => {
+  it('only ever auto-picks feminine voices', () => {
     const cases = [emptyAnswers(), { ...emptyAnswers(), priorities: ['Peace'] }, { ...emptyAnswers(), priorities: ['Career'] }, { ...emptyAnswers(), priorities: ['Adventure'] }];
-    for (const a of cases) {
-      expect(narratorById(pickNarrator(a)).gender).toBe('feminine');
-      expect(narratorReason(a).length).toBeGreaterThan(10);
-    }
+    for (const a of cases) expect(narratorById(pickNarrator(a)).gender).toBe('feminine');
   });
 
   it('is applied when onboarding completes, and a manual choice is never overridden', () => {

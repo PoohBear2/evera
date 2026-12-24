@@ -2,9 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { createAudioPlayer, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { clock, explain, MAX_SECONDS, MIN_SECONDS, newVoiceId, passage, verdict } from '@/logic/ownVoice';
+import { readyToListen } from '@/services/audioMode';
 import { uploadVoice } from '@/services/ownVoice';
 import { useApp } from '@/store/app';
 import { Button, Card, Header, Screen, Txt } from '@/ui/kit';
@@ -24,6 +25,7 @@ export default function OwnVoice() {
   const [phase, setPhase] = useState<Phase>('ready');
   const [seconds, setSeconds] = useState(0);
   const [note, setNote] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
   const [listening, setListening] = useState(false);
   const uri = useRef<string | null>(null);
   const player = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
@@ -37,14 +39,14 @@ export default function OwnVoice() {
   };
   useEffect(() => () => {
     player.current?.remove();
-    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+    readyToListen();
   }, []);
 
   const finish = async () => {
     try {
       await recorder.stop();
     } catch { /* already stopped */ }
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+    await readyToListen();
     uri.current = recorder.uri;
     if (verdict(elapsed.current) !== 'ok' || !uri.current) {
       setNote(explain('too_short'));
@@ -68,8 +70,9 @@ export default function OwnVoice() {
     stopListening();
     setNote(null);
     const permission = await requestRecordingPermissionsAsync();
+    setDenied(!permission.granted);
     if (!permission.granted) {
-      setNote('Evera needs the microphone to hear you. You can allow it in Settings, or carry on without it.');
+      setNote('Turn on the microphone in Settings and I’ll be all ears.');
       return;
     }
     try {
@@ -109,7 +112,6 @@ export default function OwnVoice() {
     const res = await uploadVoice(id, uri.current);
     if (res.ok) {
       useApp.getState().setOwnVoice(id);
-      if (!onboarding) Alert.alert('Voice Changed', 'Your memories will be read in your own voice from now on.', [{ text: 'OK' }]);
       return leave();
     }
     setNote(explain(res.reason));
@@ -126,21 +128,21 @@ export default function OwnVoice() {
   const canStop = seconds >= MIN_SECONDS;
   return (
     <Screen rose={onboarding}>
-      <Header title={onboarding ? undefined : 'Your voice'} onBack={recording || phase === 'saving' ? undefined : back} />
+      <Header onBack={recording || phase === 'saving' ? undefined : back} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: onboarding ? 26 : 6, paddingBottom: 20 }}>
-        <Txt v="title">{phase === 'review' || phase === 'saving' ? 'That is the voice of your future.' : (name ? `${name}, want to hear it in your own voice?` : 'Want to hear it in your own voice?')}</Txt>
+        <Txt v="title">{phase === 'review' || phase === 'saving' ? 'That’s the voice of your future.' : 'Hear it in your own voice?'}</Txt>
         <Txt style={{ color: C.muted, marginTop: 8 }}>
           {phase === 'review' || phase === 'saving'
-            ? 'Sounds like you on a calm day? Keep it.'
-            : 'Read this aloud, slowly. About twenty seconds.'}
+            ? 'Does it sound like you on a calm day?'
+            : 'Read this aloud, nice and slow.'}
         </Txt>
 
         <Card style={{ marginTop: 20, padding: 18 }}>
-          <Txt v="label" style={{ marginBottom: 8 }}>Read this aloud</Txt>
           <Txt testID="ownvoice-passage" style={{ fontFamily: F.serif, fontSize: 20, lineHeight: 29 }}>{passage(name)}</Txt>
         </Card>
 
         {note ? <Txt testID="ownvoice-note" style={{ color: C.rose, marginTop: 14 }}>{note}</Txt> : null}
+        {denied && Platform.OS !== 'web' ? <Button testID="ownvoice-settings" kind="glass" label="Open Settings" onPress={() => { Linking.openSettings().catch(() => {}); }} style={{ marginTop: 14 }} /> : null}
 
         {phase === 'ready' || recording ? (
           <View style={{ alignItems: 'center', marginTop: 26 }}>
@@ -150,7 +152,7 @@ export default function OwnVoice() {
               <Ionicons name={recording ? 'stop' : 'mic'} size={32} color={C.onFill} />
             </Pressable>
             <Txt testID="ownvoice-status" style={{ marginTop: 12, color: C.muted }}>
-              {recording ? (canStop ? `${clock(seconds)} · tap to finish` : `${clock(seconds)} · keep reading`) : 'Tap to start recording'}
+              {recording ? (canStop ? `${clock(seconds)} · tap to finish` : `${clock(seconds)} · keep reading`) : 'Tap to record'}
             </Txt>
           </View>
         ) : (
@@ -162,13 +164,13 @@ export default function OwnVoice() {
       </ScrollView>
 
       {phase === 'review' || phase === 'saving' ? (
-        <Button testID="ownvoice-use" label={phase === 'saving' ? 'Learning your voice…' : 'Use my voice'} disabled={phase === 'saving'} onPress={save} />
+        <Button testID="ownvoice-use" label={phase === 'saving' ? 'Learning your voice' : 'Use my voice'} disabled={phase === 'saving'} onPress={save} />
       ) : null}
       {!recording && phase !== 'saving' ? (
-        <Button testID="ownvoice-skip" kind="ghost" label={onboarding ? 'Not now, choose a voice for me' : 'Cancel'} onPress={leave} style={{ marginTop: 6 }} />
+        <Button testID="ownvoice-skip" kind="ghost" label={onboarding ? 'Not now' : 'Cancel'} onPress={leave} style={{ marginTop: 6 }} />
       ) : null}
       <Txt v="small" testID="ownvoice-consent" style={{ textAlign: 'center', color: C.muted, marginTop: 8 }}>
-        Only record your own voice. It is used to read your memories to you and nothing else, and you can delete it any time in Voice settings.
+        Used only to read to you. Delete it anytime in Voice.
       </Txt>
     </Screen>
   );

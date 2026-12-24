@@ -30,7 +30,7 @@ const POOL: Record<string, string[]> = {
   ],
   Family: [
     'My home is full of warmth and easy laughter.', 'The people I love are safe, well and near.',
-    'I am the calm centre my family gathers around.', 'We understand each other a little better every day.',
+    'I am the calm center my family gathers around.', 'We understand each other a little better every day.',
   ],
   Peace: [
     'I release what I cannot control and feel lighter for it.', 'My mind is quiet and my heart is steady.',

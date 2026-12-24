@@ -1,8 +1,10 @@
-import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
-import { File, Paths } from 'expo-file-system';
+import { createAudioPlayer } from 'expo-audio';
+import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 import { Mood } from '@/logic/narrator';
 
+import { readyToListen } from './audioMode';
 import { AudioHandle } from './narration';
 import type { Narrator } from './voices';
 
@@ -181,9 +183,9 @@ export async function synthesize(lines: string[], n: Narrator, mood: Mood, o: Pr
   return { uri: audio.uri, ...timing };
 }
 
-export function openClip(uri: string): AudioHandle {
-  setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
-  const player = createAudioPlayer({ uri }, { updateInterval: 200 });
+export function openClip(clip: string | number): AudioHandle {
+  readyToListen();
+  const player = createAudioPlayer(typeof clip === 'string' ? { uri: clip } : clip, { updateInterval: 200 });
   let sub: { remove: () => void } | undefined;
   return {
     play: () => player.play(),
@@ -193,4 +195,12 @@ export function openClip(uri: string): AudioHandle {
     onTime: (cb) => { sub = player.addListener('playbackStatusUpdate', (st) => cb(st.currentTime, st.didJustFinish)); },
     remove: () => { sub?.remove(); player.remove(); },
   };
+}
+
+/** Deletes every recorded narration on this phone. Part of deleting an account. */
+export function clearRecordings() {
+  if (Platform.OS === 'web') return;
+  try {
+    for (const item of new Directory(Paths.cache).list()) if (item instanceof File && /^evera/.test(item.name)) item.delete();
+  } catch { /* nothing recorded */ }
 }

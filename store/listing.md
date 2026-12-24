@@ -7,7 +7,7 @@ Everything here is also in `store.config.json`, which `eas metadata:push` sends 
 | Name | Evera - Manifest Your Future | 28/30 |
 | Subtitle | Daily affirmations & stories | 28/30 |
 | Keywords | `manifestation,law of attraction,visualize,gratitude,journal,self love,meditation,vision board,calm` | 98/100 |
-| Promotional text | Hear the life you want as if it already happened. A new story written for you every day, read in a soft, human voice. | 117/170 |
+| Promotional text | Say what you are dreaming of, and hear it as a memory. A new one written for you every morning, read aloud with rain, ocean or night sounds. | 140/170 |
 | Primary category | Health & Fitness | |
 | Secondary category | Lifestyle | |
 
@@ -20,15 +20,15 @@ Everything here is also in `store.config.json`, which `eas metadata:push` sends 
 
 ## Subscription
 
-| | Stella | Evera |
-|---|---|---|
-| Free trial | 7 days | None |
-| Price | $6.99 per week | $5.99 per week |
+Subscription group `Evera Unlimited`, no introductory offers and no free trial.
 
-- Subscription group: `Evera Unlimited`
-- Product ID: `evera_weekly`, duration 1 week
-- Introductory offer: none (no free trial)
-- Display name: `Evera Unlimited`; description: `Unlimited stories, voices and affirmations`
+| Product ID | Length | US price |
+|---|---|---|
+| `evera_yearly` | 1 year | $49.99 |
+| `evera_monthly` | 1 month | $17.99 |
+| `evera_weekly` | 1 week | $5.99 |
+
+Display name `Evera Unlimited`; description `Unlimited memories, voices and affirmations`.
 
 ## Screenshots
 
@@ -36,42 +36,37 @@ Everything here is also in `store.config.json`, which `eas metadata:push` sends 
 
 ## Before submitting
 
-- `{TERMS_URL}` and `{PRIVACY_URL}` in the description need real, public web addresses. App Store Connect also asks for the privacy policy address and a support address.
+- The three public pages come from `site/`. Run `python3 store/make_site.py` after changing `src/content/legal.json`, then upload `site/` so the website and the app say the same thing.
 - The description does not promise narration in your own voice, or syncing across devices, because a shipped app has no server for either yet. Add those lines once it does.
 
 ## Description
 
-Evera turns the future you want into memories you can listen to.
+Say what you are dreaming of. Evera turns it into a memory you can listen to.
 
-Tell Evera what you are calling in: love, confidence, money, peace, a home by the sea. It writes short, vivid stories about your life as if it has already happened, with your name, your city and the people you love in them. Then a soft, calming voice reads them to you.
+A bakery with your name on the door. A love that stays. A calm morning by the sea. Tell Evera in your own words, typed or spoken, and it writes four short memories as if your wish has already come true, with your city and the people you love in them. Then it reads them to you.
 
-Listen for a few minutes in the morning or before sleep. The more often you hear your future described as real, the more natural it feels to walk toward it.
+A few quiet minutes in the morning, or just before sleep.
 
-WHAT YOU GET
+INSIDE EVERA
 
-• Today's Moment: a new story written for you every day
-• Manifest anything: type a wish and get four stories about it in seconds
-• Gentle narrators chosen from your answers, and you can change the voice any time
-• Daily affirmations written from your own goals, to save and repeat
-• Gratitude journal with a kind reply to every entry
-• Playlists and favorites, so your best stories are one tap away
-• Soundscapes, playback speed and repeat for falling asleep
-• A 21-day challenge and streaks to build the habit
-• A wall for the moments that came true
+• A new memory every day, written from your answers
+• Speak or type a wish and get four memories about it
+• Six voices to choose from, with rain, ocean, fire or night sounds underneath
+• Daily affirmations to keep and share
+• A gratitude journal that answers back
+• A vision wall for what is on its way, and what came true
+• Playlists and favorites
+• 21 days of you: a gentle challenge to build the habit
 
-MADE FOR YOU, NOT FOR EVERYONE
+YOURS ALONE
 
-Evera starts with a few honest questions. Your answers shape every story, every affirmation and even the voice that reads to you. Nothing is generic.
-
-PRIVATE BY DEFAULT
-
-What you share stays on your device. You can delete everything in one tap.
+Your answers, memories and journal stay on your phone. You can delete everything at any time.
 
 EVERA UNLIMITED
 
-Evera Unlimited is $5.99 per week (price may vary by region). Payment is charged to your Apple ID at confirmation of purchase. The subscription renews automatically unless it is cancelled at least 24 hours before the end of the current period. Manage or cancel any time in your App Store account settings.
+Evera requires a subscription. Choose yearly ($49.99), monthly ($17.99) or weekly ($5.99). Prices are for the United States and may vary by region. There is no free trial. Payment is charged to your Apple Account when you confirm. Your plan renews automatically unless you cancel at least 24 hours before the end of the current period. Manage or cancel anytime in your App Store account settings.
 
-Evera is a wellbeing tool. It is not medical or psychological treatment.
+Evera is for reflection and inspiration. It does not promise any outcome, and it is not medical or psychological treatment.
 
-Terms of Use: {TERMS_URL}
-Privacy Policy: {PRIVACY_URL}
+Terms of Use: https://poohbear2.github.io/evera-site/terms.html
+Privacy Policy: https://poohbear2.github.io/evera-site/privacy.html

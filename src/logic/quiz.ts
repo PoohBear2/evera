@@ -1,3 +1,5 @@
+import { asName, locate } from './listen';
+
 export type Person = { id: string; name: string; note: string; partner?: boolean };
 export type Child = { id: string; name: string; age: number };
 export type Relationship = 'single' | 'dating' | 'relationship' | 'married' | 'complicated';
@@ -10,6 +12,8 @@ export type Answers = {
   partnerName?: string; partnerNote?: string; people: Person[];
   work?: string;
   priorities: string[]; dreamPlace?: string; home?: string; loveFeeling?: string;
+  /** Small things they love, added in the profile: matcha, vinyl, early swims. */
+  lifestyle?: string[];
 };
 
 /**
@@ -48,29 +52,29 @@ export const PRIORITIES = ['Love', 'Wealth', 'Career', 'Confidence', 'Health', '
  */
 export const STEPS: Step[] = [
   { id: 'name', kind: 'text', field: 'name', title: () => 'What should I call you?', placeholder: 'Your name' },
-  { id: 'city', kind: 'text', field: 'city', title: (a) => `${you(a)}where do you live?`.replace(/^w/, 'W'), placeholder: 'NYC' },
+  { id: 'city', kind: 'text', field: 'city', title: (a) => `${you(a)}where do you live?`.replace(/^w/, 'W'), placeholder: 'Your city' },
   { id: 'age', kind: 'number', field: 'age', title: () => 'How old are you?', placeholder: '28' },
-  { id: 'hasKids', kind: 'choice', field: 'hasKids', title: () => 'Do you have kids?', options: [{ label: 'Yes', value: true }, { label: 'No', value: false }] },
-  { id: 'kids', kind: 'kids', field: 'kids', title: () => 'Their names and ages?', when: (a) => a.hasKids === true },
-  { id: 'desire', kind: 'text', field: 'desire', title: () => 'What do you want most?', placeholder: 'Love, confidence, peace…', multiline: true },
-  { id: 'why', kind: 'text', field: 'why', title: () => 'Why does it matter now?', placeholder: 'What changes when it arrives?', multiline: true },
+  { id: 'hasKids', kind: 'choice', field: 'hasKids', title: () => 'Do you have children?', options: [{ label: 'Yes', value: true }, { label: 'No', value: false }] },
+  { id: 'kids', kind: 'kids', field: 'kids', title: () => 'Tell me about them.', when: (a) => a.hasKids === true },
+  { id: 'desire', kind: 'text', field: 'desire', title: () => 'What do you want most?', placeholder: 'A love that stays', multiline: true },
+  { id: 'why', kind: 'text', field: 'why', title: () => 'Why does it matter to you?', placeholder: 'I’m ready to feel at home', multiline: true },
   { id: 'reflectWhy', kind: 'reflection', title: () => '' },
-  { id: 'obstacle', kind: 'text', field: 'obstacle', title: () => "What's in the way?", placeholder: 'Doubt, timing, money, fear…', multiline: true },
-  { id: 'relationship', kind: 'choice', field: 'relationship', title: () => 'Your relationship status?', options: [
+  { id: 'obstacle', kind: 'text', field: 'obstacle', title: () => 'What feels hard right now?', placeholder: 'Doubt, timing, fear', multiline: true },
+  { id: 'relationship', kind: 'choice', field: 'relationship', title: () => 'Is there someone special?', options: [
     { label: 'Single', value: 'single' }, { label: 'Dating', value: 'dating' }, { label: 'In a relationship', value: 'relationship' },
-    { label: 'Married', value: 'married' }, { label: "It's complicated", value: 'complicated' }] },
-  { id: 'partnerName', kind: 'text', field: 'partnerName', title: () => "Your partner's name?", placeholder: 'Their name', when: isPartnered },
-  { id: 'partnerNote', kind: 'text', field: 'partnerNote', title: (a) => `What do you love about ${a.partnerName || 'them'}?`, placeholder: 'Kind, funny, steady…', when: isPartnered, multiline: true },
-  { id: 'people', kind: 'people', field: 'people', title: () => 'Who belongs in your future?' },
-  { id: 'work', kind: 'text', field: 'work', title: () => 'What do you do for work?', placeholder: 'Student, nurse, founder…' },
-  { id: 'priorities', kind: 'multi', field: 'priorities', title: () => 'What matters most?', body: () => 'Pick any.', options: opts(...PRIORITIES) },
-  { id: 'dreamPlace', kind: 'text', field: 'dreamPlace', title: () => 'Where does future you live?', placeholder: 'New York, London, by the beach…' },
-  { id: 'home', kind: 'choice', field: 'home', title: (a) => `Your home in ${a.dreamPlace || 'that life'}?`, options: opts(...HOME_TYPES) },
-  { id: 'loveFeeling', kind: 'text', field: 'loveFeeling', title: (a) => `${you(a)}what do you want to feel in ${isPartnered(a) ? 'your relationship' : 'love'}?`.replace(/^w/, 'W'), placeholder: 'Safe, chosen, adored…', multiline: true },
-  { id: 'beatYours', kind: 'beat', title: () => 'Not written for everyone.' },
-  { id: 'voice', kind: 'voice', title: () => 'Who reads it to you?' },
-  { id: 'sound', kind: 'sound', title: () => 'What plays underneath?' },
-  { id: 'time', kind: 'time', title: () => 'When each day?' },
+    { label: 'Married', value: 'married' }, { label: "It’s complicated", value: 'complicated' }] },
+  { id: 'partnerName', kind: 'text', field: 'partnerName', title: () => 'What’s their name?', placeholder: 'Their name', when: isPartnered },
+  { id: 'partnerNote', kind: 'text', field: 'partnerNote', title: (a) => `What do you love about ${a.partnerName || 'them'}?`, placeholder: 'The way they laugh', when: isPartnered, multiline: true },
+  { id: 'people', kind: 'people', field: 'people', title: () => 'Who else do you love?' },
+  { id: 'work', kind: 'text', field: 'work', title: () => 'What do you do?', placeholder: 'Teacher, nurse, student' },
+  { id: 'priorities', kind: 'multi', field: 'priorities', title: () => 'What matters most to you?', options: opts(...PRIORITIES) },
+  { id: 'dreamPlace', kind: 'text', field: 'dreamPlace', title: () => 'Where do you see yourself living?', placeholder: 'Lisbon, or by the sea' },
+  { id: 'home', kind: 'choice', field: 'home', title: (a) => (a.dreamPlace ? `Your home ${locate(a.dreamPlace).at}?` : 'And your home?'), options: opts(...HOME_TYPES) },
+  { id: 'loveFeeling', kind: 'text', field: 'loveFeeling', title: (a) => `${you(a)}how do you want to feel in ${isPartnered(a) ? 'your relationship' : 'love'}?`.replace(/^h/, 'H'), placeholder: 'Safe, chosen, adored', multiline: true },
+  { id: 'beatYours', kind: 'beat', title: () => 'Here’s a glimpse.' },
+  { id: 'voice', kind: 'voice', title: () => 'Who should read to you?' },
+  { id: 'sound', kind: 'sound', title: () => 'Add a little atmosphere?' },
+  { id: 'time', kind: 'time', title: () => 'When should I check in?' },
   { id: 'beatRoutine', kind: 'beat', title: () => '' },
 ];
 
@@ -108,11 +112,11 @@ export function progress(id: string, a: Answers): number {
 export function validate(step: Step, value: unknown): string | null {
   switch (step.kind) {
     case 'text':
-      return typeof value === 'string' && value.trim().length > 0 ? null : 'Share a few words to continue';
+      return typeof value === 'string' && value.trim().length > 0 ? null : 'A few words is all it takes';
     case 'number': {
       const n = Number(value);
-      if (!/^\d+$/.test(String(value).trim()) || !Number.isFinite(n)) return 'Enter your age as a number';
-      if (n < 13 || n > 120) return 'Enter an age between 13 and 120';
+      if (!/^\d+$/.test(String(value).trim()) || !Number.isFinite(n)) return 'Just the number is perfect';
+      if (n < 13 || n > 120) return 'Evera is for ages 13 and up';
       return null;
     }
     case 'choice':
@@ -121,17 +125,18 @@ export function validate(step: Step, value: unknown): string | null {
       return Array.isArray(value) && value.length > 0 ? null : 'Choose at least one';
     case 'kids':
       return Array.isArray(value) && value.length > 0 ? null : 'Add at least one child';
-    case 'people':
-      return Array.isArray(value) && value.length > 0 ? null : 'Add at least one person';
     default:
       return null;
   }
 }
 
+/** Answers that are the name of a person or a place. */
+const NAMES = new Set(['name', 'city', 'partnerName']);
+
 export function applyAnswer(a: Answers, step: Step, value: unknown): Answers {
   if (!step.field) return a;
   let v: unknown = value;
-  if (step.kind === 'text') v = String(value).trim();
+  if (step.kind === 'text') v = NAMES.has(step.id) ? asName(String(value)) : String(value).trim();
   if (step.kind === 'number') v = Number(value);
   let next: Answers = { ...a, [step.field]: v };
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import React from 'react';
 
@@ -7,10 +7,9 @@ import Paywall from '@/app/paywall';
 import Quiz from '@/app/quiz';
 import Referral from '@/app/referral';
 import Welcome from '@/app/welcome';
-import { buildSteps, company, contrastLine, GENERIC_LINE, ownLine, paywallHeadline, paywallLine, routine, sampleLines, setupLine, suggestedPriorities, summaryLines } from '@/logic/summary';
+import { buildSteps, company, ownLine, paywallHeadline, paywallWish, routine, sampleLines, suggestedPriorities, summaryLines } from '@/logic/summary';
 import { emptyAnswers } from '@/logic/quiz';
 import { pickNarrator } from '@/logic/narrator';
-import { FALLBACK_OFFER } from '@/logic/offer';
 import { scheduleReminders } from '@/services/notifications';
 import { __setStore } from '@/services/purchases';
 import { createAudioPlayer } from 'expo-audio';
@@ -84,24 +83,21 @@ describe('quiz screen', () => {
     await type('Lisbon');
     expect(screen.getByText('Your home in Lisbon?')).toBeTruthy();
     await press('option-Beachfront Villa');
-    expect(screen.getByText('Mickey, what do you want to feel in your relationship?')).toBeTruthy();
+    expect(screen.getByText('Mickey, how do you want to feel in your relationship?')).toBeTruthy();
     await type('Safe and adored');
 
-    // Benefit beat: what every app says, next to a line only this person's memory could contain.
+    // The app answers back with their own wish, from the first memory it will really write.
     expect(screen.getByTestId('step-beatYours')).toBeTruthy();
-    expect(screen.getByText('Not written for everyone.')).toBeTruthy();
-    expect(screen.getByTestId('beat-generic')).toBeTruthy();
-    expect(JSON.stringify(screen.getByTestId('beat-mine').props.children)).toMatch(/Lisbon|Lexi|Kim|beachfront villa/);
+    expect(screen.getByTestId('beat-mine').props.children).toMatch(/financial freedom/i);
     await press('quiz-continue');
 
-    // Setup: the narrator, by ear. The one suggested from the answers starts selected and says why.
+    // Setup: the narrator, by ear. The one suggested from the answers starts selected.
     expect(screen.getByTestId('step-voice')).toBeTruthy();
     const suggested = pickNarrator(s().answers);
     expect(screen.getByTestId(`voice-${suggested}`).props.accessibilityState.selected).toBe(true);
-    expect(screen.getByTestId('voice-reason')).toBeTruthy();
     await press('voice-sol');
-    expect(Speech.speak).toHaveBeenLastCalledWith(expect.stringMatching(/I am Sol/), expect.anything());
-    expect(screen.getByText('Use Sol')).toBeTruthy();
+    expect(Speech.speak).toHaveBeenLastCalledWith(expect.stringMatching(/I’m Sol/), expect.anything());
+    expect(screen.getByText('Choose Sol')).toBeTruthy();
     await press('quiz-continue');
     expect(s().voiceId).toBe('sol');
     expect(s().voiceAuto).toBe(false);
@@ -117,15 +113,15 @@ describe('quiz screen', () => {
     expect(screen.getByTestId('step-time')).toBeTruthy();
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
     await press('time-7-30');
-    expect(screen.getByText('Remind me at 7:30 am')).toBeTruthy();
+    expect(screen.getByText('Remind me')).toBeTruthy();
     await press('quiz-continue');
     expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
     expect(s().reminder).toEqual({ hour: 7, minute: 30 });
 
     // Benefit beat: their routine, in their own numbers.
     expect(screen.getByTestId('step-beatRoutine')).toBeTruthy();
-    expect(screen.getByTestId('beat-routine').props.children).toMatch(/^7:30 am\. \d+ minutes?\. Every day\.$/);
-    expect(screen.getByText(/minutes a week inside “financial freedom”\./)).toBeTruthy();
+    expect(screen.getByTestId('beat-routine').props.children).toBe('Every day at 7:30 am.');
+    expect(screen.getByText(/quiet minutes?, just for you\.$/)).toBeTruthy();
     await press('quiz-continue');
 
     expect(s().stage).toBe('building');
@@ -156,7 +152,7 @@ describe('quiz screen', () => {
     expect(s().reminder).toBeNull();
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
     expect(screen.getByTestId('step-beatRoutine')).toBeTruthy();
-    expect(screen.getByTestId('beat-routine').props.children).toMatch(/a day, whenever you choose\.$/);
+    expect(screen.getByTestId('beat-routine').props.children).toBe('Whenever you need it.');
   });
 
   it('keeps the suggested narrator automatic when it is not changed', async () => {
@@ -230,36 +226,35 @@ describe('what onboarding says back', () => {
     expect(suggestedPriorities({ ...emptyAnswers(), desire: 'Financial freedom' })).toEqual(['Wealth']);
     expect(suggestedPriorities(emptyAnswers())).toEqual([]);
     expect(buildSteps(a)).toEqual(['Writing “financial freedom” into your future', 'Setting it in Lisbon', 'Adding Lexi and Kim', 'Choosing your voice']);
-    const setup = { voice: 'Wren', sound: 'Rain on the window', at: { hour: 7, minute: 30 } };
+    const setup = { voice: 'Wren', sound: 'Rain', at: { hour: 7, minute: 30 } };
     expect(summaryLines(a, setup)).toEqual([
-      { label: 'About', value: 'Financial freedom' },
-      { label: 'Set in', value: 'Beachfront Villa in Lisbon' },
+      { label: 'Your wish', value: 'Financial freedom' },
+      { label: 'Where', value: 'Beachfront Villa in Lisbon' },
       { label: 'With', value: 'Lexi and Kim' },
       { label: 'Read by', value: 'Wren' },
-      { label: 'Over', value: 'Rain on the window' },
-      { label: 'Every day at', value: '7:30 am' },
+      { label: 'Sound', value: 'Rain' },
+      { label: 'Every day', value: '7:30 am' },
     ]);
-    expect(setupLine(setup)).toBe('Read by Wren · Rain on the window · daily at 7:30 am');
-    expect(setupLine({ voice: 'Your voice', sound: null, at: null })).toBe('Read by Your voice');
-    expect(contrastLine(a)).toBe('Not affirmations written for everyone. Your own future, in Lisbon, with Lexi and Kim.');
-    expect(contrastLine(emptyAnswers())).toBe('Not affirmations written for everyone. Written from your answers.');
-    // The contrast beat quotes a real line of their own memory, never an invented one.
+    // The glimpse quotes their real memory, never an invented line: their wish first, then whoever it mentions.
     const story = { lines: ['I breathe in.', 'The evening is warm in Lisbon.', 'Lexi laughs.', 'Four.'] };
     expect(ownLine(a, story)).toBe('The evening is warm in Lisbon.');
     expect(ownLine(emptyAnswers(), story)).toBe('I breathe in.');
-    expect(story.lines).not.toContain(GENERIC_LINE);
+    expect(ownLine(a, { lines: ['I breathe in.', 'Financial freedom. It is mine.', 'I smile.'] })).toBe('Financial freedom. It is mine. I smile.');
     expect(sampleLines(story)).toEqual(story.lines.slice(0, 3));
-    // The routine is arithmetic on their own numbers and nothing else: no statistics, no promised outcome.
-    expect(routine(a, 3, { hour: 21, minute: 0 })).toEqual({
-      title: '9:00 pm. 3 minutes. Every day.',
-      lines: ['That is 21 minutes a week inside “financial freedom”.', 'A new memory every morning, written from your answers.'],
-    });
-    expect(routine(emptyAnswers(), 1, null).title).toBe('1 minute a day, whenever you choose.');
-    expect(paywallHeadline(a)).toBe('“Financial freedom” starts today, Mickey.');
-    expect(paywallLine(a, 7, 'The Morning in Lisbon')).toBe('7 memories are written for you, set in Lisbon. First: “The Morning in Lisbon”.');
+    // The routine is their own numbers and nothing else: no statistics, no promised outcome.
+    expect(routine(3, { hour: 21, minute: 0 })).toEqual({ title: 'Every day at 9:00 pm.', line: 'Three quiet minutes, just for you.' });
+    expect(routine(1, null)).toEqual({ title: 'Whenever you need it.', line: 'One quiet minute, just for you.' });
+    // The paywall quotes the wish but never says it will come true.
+    expect(paywallHeadline(a)).toBe('Your memories are ready, Mickey.');
+    expect(paywallWish(a)).toBe('“Financial freedom”');
+    expect(paywallWish({ ...a, desire: 'I want to open my own bakery' })).toBe('“Open my own bakery”');
+    // Something painful is never put in quotation marks and sold back.
+    expect(paywallWish({ ...a, desire: 'i am so lonely' })).toBeNull();
+    expect(buildSteps({ ...a, desire: 'i am so lonely' })[0]).toBe('Writing your first memories');
     // Nothing answered, or keyboard mashing: plain lines, never a blank or the mashed text.
     expect(summaryLines(emptyAnswers(), { voice: 'Aurora', sound: null, at: null })).toEqual([{ label: 'Read by', value: 'Aurora' }]);
-    expect(paywallHeadline({ ...emptyAnswers(), desire: 'hdksjdbbfisks' })).toBe('Your future starts today.');
+    expect(paywallHeadline(emptyAnswers())).toBe('Your memories are ready.');
+    expect(paywallWish({ ...emptyAnswers(), desire: 'hdksjdbbfisks' })).toBeNull();
     expect(buildSteps(emptyAnswers())[0]).toBe('Writing your first memories');
   });
 });
@@ -290,16 +285,16 @@ describe('building and paywall', () => {
     expect(s().feed.length).toBeGreaterThan(0);
     expect(s().stage).toBe('building');
     expect(router.replace).not.toHaveBeenCalled();
-    expect(screen.getByText('Mickey, your session is ready.')).toBeTruthy();
-    expect(screen.getByTestId('summary-contrast').props.children).toBe('Not affirmations written for everyone. Your own future, in Lisbon, with Lexi and Kim.');
-    ['Financial freedom', 'Beachfront Villa in Lisbon', 'Lexi and Kim', 'Sol', 'Rain on the window', '7:30 am'].forEach((t) => expect(screen.getByText(t)).toBeTruthy());
+    expect(screen.getByText('It’s ready, Mickey.')).toBeTruthy();
+    ['Financial freedom', 'Beachfront Villa in Lisbon', 'Lexi and Kim', 'Sol', 'Rain', '7:30 am'].forEach((t) => expect(within(screen.getByTestId('summary')).getByText(t)).toBeTruthy());
     // The sample is the opening of their real first memory, in the voice and over the sound they chose.
     const first = s().stories[s().daily!.storyId];
     (createAudioPlayer as jest.Mock).mockClear();
     await press('summary-hear');
     expect(Speech.speak).toHaveBeenLastCalledWith(first.lines.slice(0, 3).join(' '), expect.objectContaining({ pitch: expect.any(Number), rate: expect.any(Number) }));
     expect(createAudioPlayer).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Stop')).toBeTruthy();
+    expect(first.title).toBe('Financial Freedom');
+    expect(screen.getByLabelText('Stop')).toBeTruthy();
     await press('summary-hear');
     expect(Speech.stop).toHaveBeenCalled();
     expect(s().recent).toEqual([]);
@@ -313,21 +308,21 @@ describe('building and paywall', () => {
     answerEverything();
     s().completeOnboarding('2026-11-21');
     await render(<Paywall />);
-    expect(screen.getByText('Keep Your Memories')).toBeTruthy();
+    expect(screen.getByTestId('signin-sheet')).toBeTruthy();
     await press('signin-later');
     expect(s().signInPromptSeen).toBe(true);
-    expect(screen.getByTestId('paywall-headline').props.children).toBe('“Financial freedom” starts today, Mickey.');
-    expect(screen.getByTestId('paywall-line').props.children).toMatch(/^7 memories are written for you, set in Lisbon\. First: “.+”\.$/);
-    expect(screen.getByTestId('paywall-contrast').props.children).toBe('Not affirmations written for everyone. Your own future, in Lisbon, with Lexi and Kim.');
-    expect(screen.getByTestId('paywall-setup').props.children).toBe('Read by Aurora · daily at 8:30 am');
-    expect(screen.getByText(/^\$49.99 per year, renewing/)).toBeTruthy();
-    expect(screen.getByText('Yearly discount · save 83%')).toBeTruthy();
+    expect(screen.getByTestId('paywall-headline').props.children).toBe('Your memories are ready, Mickey.');
+    expect(screen.getByTestId('paywall-wish').props.children).toBe('“Financial freedom”');
+    // Name, length, price and renewal of whichever plan is selected are always on screen.
+    const terms = () => screen.getByTestId('paywall-terms').props.children;
+    expect(terms()).toBe('Evera Unlimited, $49.99 per year. Renews automatically. Cancel anytime.');
+    expect(screen.getByTestId('saving-evera_yearly').props.children).toBe('Save 83%');
+    expect(screen.getByTestId('saving-evera_monthly').props.children).toBe('Save 29%');
+    expect(screen.queryByTestId('saving-evera_weekly')).toBeNull();
     await press('plan-evera_monthly');
-    expect(screen.getByText(/^\$17.99 per month, renewing/)).toBeTruthy();
-    expect(screen.getByText('Monthly discount · save 29%')).toBeTruthy();
+    expect(terms()).toMatch(/\$17\.99 per month/);
     await press('plan-evera_weekly');
-    expect(screen.getByText(/^\$5.99 per week, renewing/)).toBeTruthy();
-    expect(screen.queryByTestId('paywall-discount')).toBeNull();
+    expect(terms()).toMatch(/\$5\.99 per week/);
     expect(screen.queryByText(/free trial|free days|days free/i)).toBeNull();
     expect(screen.getByText('Continue')).toBeTruthy();
     await press('paywall-start');
@@ -343,7 +338,7 @@ describe('building and paywall', () => {
     await render(<Paywall />);
     expect(screen.queryByText(/not now|later|skip|close|continue without|free version/i)).toBeNull();
     expect(screen.queryByLabelText(/close|back|skip/i)).toBeNull();
-    expect(screen.getByText('Restore Purchases')).toBeTruthy();
+    expect(screen.getByTestId('paywall-restore')).toBeTruthy();
     await press('paywall-terms-link');
     expect(router.push).toHaveBeenCalledWith('/legal/terms');
     await press('paywall-privacy');
@@ -352,6 +347,23 @@ describe('building and paywall', () => {
     expect(router.replace).not.toHaveBeenCalled();
     expect(s().entitled).toBe(false);
     expect(gate(s())).toBe('/paywall');
+  });
+
+  it('lets someone who signed in but never subscribed delete their account', async () => {
+    answerEverything();
+    s().completeOnboarding('2026-11-21');
+    s().markSignInPromptSeen();
+    await render(<Paywall />);
+    expect(screen.queryByTestId('paywall-delete')).toBeNull();
+    await act(async () => { s().setSignedIn('someone', 'apple'); });
+    await press('paywall-delete');
+    await press('delete-no');
+    expect(s().answers.name).toBe('Mickey');
+    await press('paywall-delete');
+    await press('delete-yes');
+    expect(s().signedIn).toBe(false);
+    expect(s().answers.name).toBeUndefined();
+    expect(gate(s())).toBe('/welcome');
   });
 
   describe('with the App Store connected', () => {
@@ -371,7 +383,7 @@ describe('building and paywall', () => {
       expect(screen.getByTestId('paywall-loading')).toBeTruthy();
       expect(screen.queryByTestId('paywall-start')).toBeNull();
       expect(screen.queryByText(/\$\d/)).toBeNull();
-      expect(screen.getByText('Restore Purchases')).toBeTruthy();
+      expect(screen.getByTestId('paywall-restore')).toBeTruthy();
       expect(screen.getByTestId('paywall-terms-link')).toBeTruthy();
       expect(screen.getByTestId('paywall-privacy')).toBeTruthy();
     });
@@ -384,11 +396,11 @@ describe('building and paywall', () => {
       await render(<Paywall />);
       await tick(10);
       expect(screen.queryByTestId('paywall-loading')).toBeNull();
-      expect(screen.getByTestId('paywall-terms').props.children).toBe('€39.99 per year, renewing automatically until you cancel.');
+      expect(screen.getByTestId('paywall-terms').props.children).toBe('Evera Unlimited, €39.99 per year. Renews automatically. Cancel anytime.');
       expect(screen.getByText('Continue')).toBeTruthy();
       expect(screen.queryByText(/free trial|free days|days free/i)).toBeNull();
       await press('plan-evera_weekly');
-      expect(screen.getByTestId('paywall-terms').props.children).toBe('€6.99 per week, renewing automatically until you cancel.');
+      expect(screen.getByTestId('paywall-terms').props.children).toBe('Evera Unlimited, €6.99 per week. Renews automatically. Cancel anytime.');
       expect(screen.queryByText(/free trial/i)).toBeNull();
     });
   });
@@ -400,6 +412,7 @@ describe('building and paywall', () => {
     await press('paywall-restore');
     await tick(800);
     expect(s().entitled).toBe(false);
+    expect(screen.getByTestId('paywall-note').props.children).toMatch(/couldn’t find a subscription/);
     await act(async () => { s().setEntitled(true, 5); s().setEntitled(false); });
     await press('paywall-restore');
     await tick(800);
@@ -425,7 +438,6 @@ describe('the daily reminder', () => {
 describe('referral typing', () => {
   it('keeps what was typed and cleans the code only when applying', async () => {
     await render(<Referral />);
-    await press('referral-manual');
     await act(async () => { fireEvent.changeText(screen.getByTestId('referral-input'), 'moon 21'); });
     expect(screen.getByTestId('referral-input').props.value).toBe('moon 21');
     await press('referral-apply');

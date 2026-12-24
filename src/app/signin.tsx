@@ -41,13 +41,13 @@ export default function SignIn() {
     const res = await signInWithApple();
     setBusy(false);
     if (res.ok) return done();
-    if (res.reason !== 'canceled') setNote('I could not reach Apple just now. Try another way, or try again in a moment.');
+    if (res.reason !== 'canceled') setNote('I can’t reach Apple right now. Try again in a moment.');
   };
 
   const pick = (k: Contact['kind']) => { setKind(k); setInput(''); setNote(null); setStep(k); };
 
   const send = async (to: Contact | null = toContact(kind, input)) => {
-    if (!to) return setNote(kind === 'phone' ? 'That does not look like a full phone number. Include the country code if you are outside the US.' : 'That does not look like an email address.');
+    if (!to) return setNote(kind === 'phone' ? 'Something’s missing. Add your country code if you’re outside the US.' : 'That email doesn’t look quite right.');
     setBusy(true);
     setNote(null);
     const res = await sendCode(to);
@@ -81,12 +81,12 @@ export default function SignIn() {
   const wait = resendIn(sentAt, now);
   return (
     <Screen>
-      <Header title="Sign in" onBack={back} />
+      <Header onBack={back} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         {step === 'choose' ? (
-          <View style={{ flex: 1, paddingTop: 30 }}>
-            <Txt v="title">Keep your memories safe.</Txt>
-            <Txt style={{ color: C.muted, marginTop: 8, marginBottom: 26 }}>Sign in the way that is easiest for you. You can use the same one on a new phone to pick up where you left off.</Txt>
+          <View style={{ flex: 1, paddingTop: 12 }}>
+            <Txt v="title">Make yourself at home</Txt>
+            <Txt style={{ color: C.muted, marginTop: 8, marginBottom: 26 }}>Your story lives on this phone, not on our servers.</Txt>
             <Button testID="signin-apple" kind="dark" icon="logo-apple" label="Continue with Apple" busy={busy} onPress={apple} style={{ backgroundColor: '#000' }} />
             {mode !== 'off' ? (
               <>
@@ -97,10 +97,10 @@ export default function SignIn() {
             {note ? <Txt testID="signin-note" style={{ color: C.rose, marginTop: 16 }}>{note}</Txt> : null}
           </View>
         ) : step === 'code' && contact ? (
-          <View style={{ flex: 1, paddingTop: 30 }}>
-            <Txt v="title">Enter the 6-digit code.</Txt>
+          <View style={{ flex: 1, paddingTop: 12 }}>
+            <Txt v="title">Enter your code</Txt>
             <Txt testID="signin-sent-to" style={{ color: C.muted, marginTop: 8, marginBottom: 22 }}>
-              {mode === 'dev' ? `Development mode: nothing is sent. Use ${DEV_CODE}.` : `I sent it to ${mask(contact)}. It can take a few seconds to arrive.`}
+              {mode === 'dev' ? `Test build: use ${DEV_CODE}.` : `Sent to ${mask(contact)}`}
             </Txt>
             <Field testID="signin-code" autoFocus keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" placeholder="000000" maxLength={6} value={code}
               onChangeText={(t) => { const c = cleanCode(t); setCode(c); if (codeComplete(c)) verify(c); }} onSubmit={() => verify()} canSubmit={codeComplete(code) && !busy} />
@@ -110,16 +110,16 @@ export default function SignIn() {
             </Txt>
           </View>
         ) : (
-          <View style={{ flex: 1, paddingTop: 30 }}>
-            <Txt v="title">{step === 'phone' ? 'What is your phone number?' : 'What is your email?'}</Txt>
+          <View style={{ flex: 1, paddingTop: 12 }}>
+            <Txt v="title">{step === 'phone' ? 'What’s your number?' : 'What’s your email?'}</Txt>
             <Txt style={{ color: C.muted, marginTop: 8, marginBottom: 22 }}>
-              {step === 'phone' ? 'I will text you a code. Your number is only used to sign you in.' : 'I will email you a code. Your address is only used to sign you in.'}
+              {step === 'phone' ? 'I’ll text you a code.' : 'I’ll email you a code.'}
             </Txt>
             <Field testID="signin-contact" autoFocus value={input} onChangeText={setInput} onSubmit={() => send()} canSubmit={!!input.trim() && !busy}
               placeholder={step === 'phone' ? '(415) 555-0123' : 'you@example.com'} keyboardType={step === 'phone' ? 'phone-pad' : 'email-address'}
               textContentType={step === 'phone' ? 'telephoneNumber' : 'emailAddress'} autoComplete={step === 'phone' ? 'tel' : 'email'} autoCapitalize="none" autoCorrect={false} />
             {note ? <Txt testID="signin-note" style={{ color: C.rose, marginTop: 14 }}>{note}</Txt> : null}
-            <Button testID="signin-send" label={busy ? 'Sending…' : 'Send my code'} disabled={busy || !input.trim()} onPress={() => send()} style={{ marginTop: 18 }} />
+            <Button testID="signin-send" label={busy ? 'Sending' : 'Send code'} disabled={busy || !input.trim()} onPress={() => send()} style={{ marginTop: 18 }} />
           </View>
         )}
       </KeyboardAvoidingView>

@@ -1,11 +1,13 @@
-import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { AudioPlayer, createAudioPlayer } from 'expo-audio';
+
+import { readyToListen } from './audioMode';
 
 export const SOUNDSCAPES = [
-  { id: 'none', name: 'Silence', icon: 'volume-mute-outline' },
-  { id: 'rain', name: 'Rain on the window', icon: 'rainy-outline' },
-  { id: 'ocean', name: 'Slow ocean', icon: 'water-outline' },
-  { id: 'fire', name: 'Fireside', icon: 'flame-outline' },
-  { id: 'night', name: 'Summer night', icon: 'moon-outline' },
+  { id: 'none', name: 'Just the voice', icon: 'volume-low-outline' },
+  { id: 'rain', name: 'Rain', icon: 'rainy-outline' },
+  { id: 'ocean', name: 'Ocean', icon: 'water-outline' },
+  { id: 'fire', name: 'Fire', icon: 'flame-outline' },
+  { id: 'night', name: 'Night', icon: 'moon-outline' },
 ] as const;
 
 const SOURCES: Record<string, number> = {
@@ -27,7 +29,9 @@ export async function playSoundscape(id: string) {
   current = id;
   if (!SOURCES[id]) return;
   try {
-    await setAudioModeAsync({ playsInSilentMode: true });
+    await readyToListen();
+    // They may have picked another sound, or stopped, while the phone was getting ready.
+    if (current !== id) return;
     player = createAudioPlayer(SOURCES[id]);
     player.loop = true;
     player.volume = 0.35;

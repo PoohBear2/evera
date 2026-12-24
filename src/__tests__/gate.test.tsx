@@ -6,6 +6,7 @@ import { AppState, Text } from 'react-native';
 
 import RootLayout, { ENTITLEMENT_WAIT_MS } from '@/app/_layout';
 import Index from '@/app/index';
+import NotFound from '@/app/+not-found';
 import TabsLayout from '@/app/(tabs)/_layout';
 import { __setStore, ENTITLEMENT, PLAN } from '@/services/purchases';
 import { useApp } from '@/store/app';
@@ -27,7 +28,7 @@ const ROUTES = {
   '(tabs)/index': page('home'), '(tabs)/library': page('library'), '(tabs)/daily': page('daily'), '(tabs)/profile': page('profile'),
   'story/[id]': page('story'), 'set/[id]': page('set'), 'playlist/[id]': page('playlist'),
   challenge: page('challenge'), desires: page('desires'), voices: page('voices'), settings: page('settings'),
-  signin: page('signin'), 'legal/[doc]': page('legal'),
+  signin: page('signin'), 'legal/[doc]': page('legal'), '+not-found': NotFound,
 };
 const APP_LINKS = ['/(tabs)', '/library', '/daily', '/profile', '/story/foryou_love_0', '/set/set_1', '/playlist/favorites', '/challenge', '/desires', '/voices', '/settings'];
 const ONBOARDING_LINKS = ['/welcome', '/referral', '/quiz', '/building'];
@@ -62,6 +63,10 @@ describe('not onboarded', () => {
     const app = await open(link);
     expect(app.getPathname()).toBe('/welcome');
     expect(screen.getByTestId('screen-welcome')).toBeTruthy();
+  });
+
+  it('a link to nowhere lands in onboarding too', async () => {
+    expect((await open('/no/such/page')).getPathname()).toBe('/welcome');
   });
 
   it('comes back to the question it was on after a relaunch, and cannot reach the app from there', async () => {

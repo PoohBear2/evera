@@ -5,7 +5,8 @@ import { useApp } from '@/store/app';
 export async function signInWithApple(): Promise<{ ok: boolean; reason?: string }> {
   try {
     if (await Apple.isAvailableAsync()) {
-      const cred = await Apple.signInAsync({ requestedScopes: [Apple.AppleAuthenticationScope.FULL_NAME, Apple.AppleAuthenticationScope.EMAIL] });
+      // No name and no email: Evera only keeps the anonymous identifier Apple gives it.
+      const cred = await Apple.signInAsync();
       useApp.getState().setSignedIn(cred.user);
       return { ok: true };
     }

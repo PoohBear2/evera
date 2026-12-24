@@ -5,8 +5,12 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { Affirmation } from '@/logic/affirmations';
 import { Challenge, markChallengeDay, startChallenge } from '@/logic/challenge';
 import { gratitudeReply } from '@/logic/gratitude';
+import { asName } from '@/logic/listen';
 import { pickNarrator } from '@/logic/narrator';
+import { cancelReminders, scheduleReminders } from '@/services/notifications';
+import { clearRecordings } from '@/services/neural';
 import { deleteVoice } from '@/services/ownVoice';
+import { forgetPhoto } from '@/services/photos';
 import { Answers, applyAnswer, emptyAnswers, stepById, STEPS } from '@/logic/quiz';
 import { dailyMemory, forYou, rewriteStory, Story, writeSet } from '@/logic/stories';
 import { emptyStreak, recordDay, Streak } from '@/logic/streak';
@@ -26,7 +30,7 @@ type Data = {
   stage: Stage; stepId: string; answers: Answers; referralCode: string | null;
   entitled: boolean; subscribedAt: number | null;
   signedIn: boolean; appleUser: string | null; signInMethod: SignInMethod | null; accountLabel: string | null; signInPromptSeen: boolean;
-  stories: Record<string, Story>; feed: string[]; sets: StorySet[]; daily: { day: string; storyId: string } | null;
+  stories: Record<string, Story>; feed: string[]; sets: StorySet[]; daily: { day: string; storyId: string; first?: boolean } | null;
   playlists: Playlist[]; recent: string[]; queue: string[];
   savedAffirmations: Affirmation[]; deck: { day: string; index: number } | null;
   gratitude: Gratitude[]; gratitudeStreak: Streak; listenStreak: Streak;
@@ -35,6 +39,8 @@ type Data = {
   /** When the daily reminder goes out, as picked in onboarding. Null means they asked for none. */
   reminder: DayTime | null;
   challenge: Challenge; challengeBannerDismissed: boolean; counter: number;
+  /** How many memories they have finished, and whether they were ever asked for a rating. */
+  finished: number; askedForRating: boolean;
 };
 
 type Actions = {
@@ -46,6 +52,8 @@ type Actions = {
   completeOnboarding: (today: string) => void;
   ensureDaily: (today: string) => void;
   refreshFeed: () => void;
+  /** Rewrites today's memory and the suggestions after something about their life changed. */
+  retell: () => void;
   setEntitled: (on: boolean, at?: number) => void;
   setSignedIn: (user: string | null, method?: SignInMethod, label?: string) => void;
   markSignInPromptSeen: () => void;
@@ -59,6 +67,8 @@ type Actions = {
   addToPlaylist: (id: string, storyId: string) => void;
   removeFromPlaylist: (id: string, storyId: string) => void;
   markPlayed: (storyId: string, today: string) => void;
+  /** Counts a memory heard to its end. True the one time it is right to ask for a rating. */
+  markFinished: () => boolean;
   setQueue: (ids: string[]) => void;
   saveAffirmation: (a: Affirmation) => void;
   removeAffirmation: (id: string) => void;
@@ -96,8 +106,8 @@ const initial = (): Data => ({
   signedIn: false, appleUser: null, signInMethod: null, accountLabel: null, signInPromptSeen: false,
   stories: {}, feed: [], sets: [], daily: null,
   playlists: [
-    { id: 'favorites', name: 'Favorites', emoji: '♥', storyIds: [], system: 'favorites' },
-    { id: 'ondemand', name: 'On Demand', emoji: '✦', storyIds: [], system: 'ondemand' },
+    { id: 'favorites', name: 'Favorites', emoji: '', storyIds: [], system: 'favorites' },
+    { id: 'ondemand', name: 'Your wishes', emoji: '', storyIds: [], system: 'ondemand' },
   ],
   recent: [], queue: [],
   savedAffirmations: [], deck: null,
@@ -106,10 +116,14 @@ const initial = (): Data => ({
   voiceId: 'aurora', voiceAuto: true, ownVoice: null, soundscape: 'none', speed: 1, repeat: false,
   reminder: { hour: 8, minute: 30 },
   challenge: null, challengeBannerDismissed: false, counter: 0,
+  finished: 0, askedForRating: false,
 });
 
 const index = (list: Story[]) => Object.fromEntries(list.map((s) => [s.id, s]));
 const mapPlaylist = (ps: Playlist[], id: string, fn: (p: Playlist) => Playlist) => ps.map((p) => (p.id === id ? fn(p) : p));
+
+/** What someone typed or said, starting with a capital, the way they would write it down. */
+const asWritten = (text: string) => text.trim().replace(/^./, (c) => c.toUpperCase());
 
 export const useApp = create<AppState>()(
   persist(
@@ -118,6 +132,15 @@ export const useApp = create<AppState>()(
         const counter = get().counter + 1;
         set({ counter });
         return `${prefix}_${counter}`;
+      };
+      /** Everything the stories are written from. */
+      const life = (): Answers => ({ ...get().answers, lifestyle: get().lifestyle });
+      /** A memory they saved to a playlist or rewrote themselves is theirs now and is never written over. */
+      const theirs = (id: string) => !!get().stories[id]?.instructions || get().playlists.some((p) => p.storyIds.includes(id));
+      /** Changes a detail of their life, and lets the memories follow once there are any. */
+      const change = (patch: Partial<Data>) => {
+        set(patch);
+        if (get().feed.length) get().retell();
       };
       return {
         ...initial(),
@@ -137,11 +160,20 @@ export const useApp = create<AppState>()(
         },
         ensureDaily: (today) => {
           if (get().daily?.day === today) return;
-          const story = dailyMemory(get().answers, today);
-          set({ stories: { ...get().stories, [story.id]: story }, daily: { day: today, storyId: story.id } });
+          const first = get().daily === null;
+          const story = dailyMemory(life(), today, first, get().feed.map((id) => get().stories[id]?.title));
+          set({ stories: { ...get().stories, [story.id]: story }, daily: { day: today, storyId: story.id, first } });
+        },
+        retell: () => {
+          get().refreshFeed();
+          const today = get().daily;
+          if (!today || theirs(today.storyId)) return;
+          const story = dailyMemory(life(), today.day, today.first, get().feed.map((id) => get().stories[id]?.title));
+          set({ stories: { ...get().stories, [story.id]: story } });
         },
         refreshFeed: () => {
-          const list = forYou(get().answers, 6);
+          const daily = get().daily;
+          const list = forYou(life(), 6, daily ? [get().stories[daily.storyId]?.title] : []).map((s) => (theirs(s.id) ? { ...s, id: uid(s.id) } : s));
           set({ stories: { ...get().stories, ...index(list) }, feed: list.map((s) => s.id) });
         },
 
@@ -149,11 +181,12 @@ export const useApp = create<AppState>()(
         setSignedIn: (user, method = 'apple', label) => set({ signedIn: !!user, appleUser: user, signInMethod: user ? method : null, accountLabel: user ? label ?? null : null }),
         markSignInPromptSeen: () => set({ signInPromptSeen: true }),
 
-        manifest: (prompt) => {
+        manifest: (said) => {
+          const prompt = asWritten(said);
           const id = uid('set');
           const seed = get().counter * 10;
-          const list = writeSet(get().answers, prompt.trim(), 4, seed).map((s, i) => ({ ...s, id: `${id}_${i}` }));
-          const entry: StorySet = { id, prompt: prompt.trim(), storyIds: list.map((s) => s.id), createdAt: Date.now() };
+          const list = writeSet(life(), prompt, 4, seed).map((s, i) => ({ ...s, id: `${id}_${i}` }));
+          const entry: StorySet = { id, prompt, storyIds: list.map((s) => s.id), createdAt: Date.now() };
           set({
             stories: { ...get().stories, ...index(list) },
             sets: [entry, ...get().sets],
@@ -163,7 +196,7 @@ export const useApp = create<AppState>()(
         },
         rewrite: (id, change) => {
           const story = get().stories[id];
-          if (story) set({ stories: { ...get().stories, [id]: rewriteStory(get().answers, story, change) } });
+          if (story) set({ stories: { ...get().stories, [id]: rewriteStory(life(), story, change) } });
         },
 
         toggleFavorite: (id) =>
@@ -177,7 +210,7 @@ export const useApp = create<AppState>()(
           const clean = name.trim();
           if (!clean) return null;
           const id = uid('pl');
-          set({ playlists: [...get().playlists, { id, name: clean, emoji: '☾', storyIds: [] }] });
+          set({ playlists: [...get().playlists, { id, name: clean, emoji: '', storyIds: [] }] });
           return id;
         },
         renamePlaylist: (id, name) => {
@@ -195,6 +228,12 @@ export const useApp = create<AppState>()(
             listenStreak: recordDay(get().listenStreak, today),
             challenge: markChallengeDay(get().challenge, today),
           }),
+        markFinished: () => {
+          const finished = get().finished + 1;
+          const ask = finished >= 3 && !get().askedForRating;
+          set({ finished, ...(ask ? { askedForRating: true } : {}) });
+          return ask;
+        },
         setQueue: (ids) => set({ queue: ids }),
 
         saveAffirmation: (a) => {
@@ -205,43 +244,49 @@ export const useApp = create<AppState>()(
         deckIndexFor: (day) => (get().deck?.day === day ? get().deck!.index : 0),
 
         addGratitude: (text, today) => {
-          const clean = text.trim();
+          const clean = asWritten(text);
           if (!clean) return null;
-          const entry: Gratitude = { id: uid('g'), day: today, text: clean, reply: gratitudeReply(clean, get().answers.name) };
+          const entry: Gratitude = { id: uid('g'), day: today, text: clean, reply: gratitudeReply(clean) };
           set({ gratitude: [entry, ...get().gratitude], gratitudeStreak: recordDay(get().gratitudeStreak, today) });
           return entry;
         },
         deleteGratitude: (id) => set({ gratitude: get().gratitude.filter((g) => g.id !== id) }),
 
         addWall: ({ title, photoUri }) => {
-          const clean = title.trim();
+          const clean = asWritten(title);
           if (!clean) return null;
           const id = uid('w');
           set({ wall: [{ id, title: clean, photoUri, cameTrue: false, createdAt: Date.now() }, ...get().wall] });
           return id;
         },
-        updateWall: (id, patch) =>
-          set({ wall: get().wall.map((w) => (w.id === id ? { ...w, ...patch, title: patch.title?.trim() || w.title } : w)) }),
-        deleteWall: (id) => set({ wall: get().wall.filter((w) => w.id !== id) }),
+        updateWall: (id, patch) => {
+          const old = get().wall.find((w) => w.id === id)?.photoUri;
+          if (patch.photoUri && old !== patch.photoUri) forgetPhoto(old);
+          set({ wall: get().wall.map((w) => (w.id === id ? { ...w, ...patch, title: patch.title?.trim() || w.title } : w)) });
+        },
+        deleteWall: (id) => {
+          forgetPhoto(get().wall.find((w) => w.id === id)?.photoUri);
+          set({ wall: get().wall.filter((w) => w.id !== id) });
+        },
 
-        updateProfile: (patch) => set({ answers: { ...get().answers, ...patch } }),
+        updateProfile: (patch) => change({ answers: { ...get().answers, ...patch } }),
         addPerson: (name, note) => {
-          if (name.trim()) set({ answers: { ...get().answers, people: [...get().answers.people, { id: uid('p'), name: name.trim(), note: note.trim() }] } });
+          if (name.trim()) change({ answers: { ...get().answers, people: [...get().answers.people, { id: uid('p'), name: asName(name), note: note.trim() }] } });
         },
         removePerson: (id) => {
           const a = get().answers;
           const gone = a.people.find((p) => p.id === id);
-          set({ answers: { ...a, people: a.people.filter((p) => p.id !== id), ...(gone?.partner ? { partnerName: undefined, partnerNote: undefined } : {}) } });
+          change({ answers: { ...a, people: a.people.filter((p) => p.id !== id), ...(gone?.partner ? { partnerName: undefined, partnerNote: undefined } : {}) } });
         },
         addChild: (name, age) => {
-          if (name.trim()) set({ answers: { ...get().answers, hasKids: true, kids: [...get().answers.kids, { id: uid('k'), name: name.trim(), age }] } });
+          if (name.trim()) change({ answers: { ...get().answers, hasKids: true, kids: [...get().answers.kids, { id: uid('k'), name: asName(name), age }] } });
         },
-        removeChild: (id) => set({ answers: { ...get().answers, kids: get().answers.kids.filter((k) => k.id !== id) } }),
+        removeChild: (id) => change({ answers: { ...get().answers, kids: get().answers.kids.filter((k) => k.id !== id) } }),
         addLifestyle: (tag) => {
           const clean = tag.trim();
-          if (clean && !get().lifestyle.some((t) => t.toLowerCase() === clean.toLowerCase())) set({ lifestyle: [...get().lifestyle, clean] });
+          if (clean && !get().lifestyle.some((t) => t.toLowerCase() === clean.toLowerCase())) change({ lifestyle: [...get().lifestyle, clean] });
         },
-        removeLifestyle: (tag) => set({ lifestyle: get().lifestyle.filter((t) => t !== tag) }),
+        removeLifestyle: (tag) => change({ lifestyle: get().lifestyle.filter((t) => t !== tag) }),
 
         setVoice: (voiceId) => set({ voiceId, voiceAuto: false }),
         setOwnVoice: (id, at = Date.now()) => {
@@ -257,17 +302,24 @@ export const useApp = create<AppState>()(
         setSoundscape: (soundscape) => set({ soundscape }),
         setSpeed: (speed) => set({ speed }),
         setRepeat: (repeat) => set({ repeat }),
-        setReminder: (reminder) => set({ reminder }),
+        setReminder: (reminder) => {
+          set({ reminder });
+          // During onboarding nothing is scheduled yet; that happens once they are in.
+          if (zone(get()) === 'app') scheduleReminders(get().answers.name, reminder);
+        },
         beginChallenge: (today) => set({ challenge: startChallenge(today), challengeBannerDismissed: true }),
         dismissChallengeBanner: () => set({ challengeBannerDismissed: true }),
         reset: () => {
           const old = get().ownVoice;
           if (old) deleteVoice(old.id);
+          get().wall.forEach((w) => forgetPhoto(w.photoUri));
+          clearRecordings();
+          cancelReminders();
           set(initial());
         },
       };
     },
-    { name: 'evera-v1', storage: createJSONStorage(() => AsyncStorage), version: 2, migrate: (saved) => migrate(saved) as AppState }
+    { name: 'evera-v1', storage: createJSONStorage(() => AsyncStorage), version: 3, migrate: (saved) => migrate(saved) as AppState }
   )
 );
 
@@ -282,6 +334,7 @@ export function migrate(saved: unknown): unknown {
     if (s.subscribedAt === undefined) s.subscribedAt = s.trialStartedAt;
     delete s.trialStartedAt;
   }
+  if (Array.isArray(s.playlists)) s.playlists = (s.playlists as Playlist[]).map((p) => ({ ...p, emoji: '', name: p.system === 'ondemand' ? 'Your wishes' : p.name }));
   if (s.reminder === undefined) s.reminder = { hour: 8, minute: 30 };
   return s;
 }

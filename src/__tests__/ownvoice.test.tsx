@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { router } from 'expo-router';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 import OwnVoice from '@/app/ownvoice';
 import Voices from '@/app/voices';
@@ -70,7 +70,7 @@ describe('the rules', () => {
 
   it('explains a refused sample kindly', () => {
     expect(explain('too_quiet')).toMatch(/closer/);
-    expect(explain(undefined)).toMatch(/voice studio/);
+    expect(explain(undefined)).toMatch(/studio/);
     expect(clock(7)).toBe('0:07');
   });
 
@@ -165,6 +165,13 @@ describe('recording during onboarding', () => {
     expect(recorder.record).not.toHaveBeenCalled();
     expect(text('ownvoice-note')).toMatch(/microphone/);
     expect(screen.getByTestId('ownvoice-skip')).toBeTruthy();
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    await press('ownvoice-settings');
+    expect(settings).toHaveBeenCalled();
+    (requestRecordingPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true });
+    await press('ownvoice-record');
+    expect(recorder.record).toHaveBeenCalled();
+    expect(screen.queryByTestId('ownvoice-settings')).toBeNull();
   });
 
   it('asks for another take when the sample is too quiet, and keeps the take when the studio is unreachable', async () => {
@@ -183,7 +190,7 @@ describe('recording during onboarding', () => {
     await press('ownvoice-record');
     upload.mockResolvedValueOnce({ ok: false });
     await press('ownvoice-use');
-    expect(text('ownvoice-note')).toMatch(/voice studio/);
+    expect(text('ownvoice-note')).toMatch(/studio/);
     expect(screen.getByTestId('ownvoice-use')).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
   });
@@ -225,8 +232,8 @@ describe('from voice settings', () => {
     s().setOwnVoice('abcdefgh12345678');
     await render(<Voices />);
     await press('voice-me-delete');
-    const buttons = (Alert.alert as jest.Mock).mock.calls.pop()[2] as { text: string; onPress?: () => void }[];
-    await act(async () => { buttons.find((b) => b.text === 'Delete')!.onPress!(); });
+    expect(service.deleteVoice).not.toHaveBeenCalled();
+    await press('voice-me-delete-yes');
     expect(service.deleteVoice).toHaveBeenCalledWith('abcdefgh12345678');
     expect(screen.queryByTestId('voice-me')).toBeNull();
     expect(s().voiceId).toBe('aurora');

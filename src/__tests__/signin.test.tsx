@@ -72,7 +72,7 @@ describe('the sign-in screen', () => {
     await press('signin-phone');
     await type('signin-contact', '415 555');
     await press('signin-send');
-    expect(screen.getByTestId('signin-note').props.children).toMatch(/full phone number/);
+    expect(screen.getByTestId('signin-note').props.children).toMatch(/country code/);
 
     await type('signin-contact', '(415) 555-0123');
     await press('signin-send');

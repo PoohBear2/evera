@@ -1,3 +1,4 @@
+import { locate, shape, wishWords } from './listen';
 import { Answers, isPartnered, PRIORITIES } from './quiz';
 import { categorize, echo, PRIORITY_CATEGORY, readable, Story } from './stories';
 import { DayTime, formatTime } from './time';
@@ -7,9 +8,9 @@ import { DayTime, formatTime } from './time';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (names: string[]) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
-/** The wish in their own words, or null when it is unreadable or too long to quote. */
-const wishOf = (a: Answers) => (readable(a.desire) ? echo(a.desire!) : null);
-const placeOf = (a: Answers) => (readable(a.dreamPlace) ? a.dreamPlace! : null);
+/** The wish in their own words, or null when it is unreadable, too long, or too tender to put in quotation marks. */
+const wishOf = (a: Answers) => (readable(a.desire) && shape(a.desire!) !== 'heavy' ? echo(wishWords(a.desire!)) : null);
+const placeOf = (a: Answers) => (readable(a.dreamPlace) ? locate(a.dreamPlace!) : null);
 
 /** Partner first, then kids, then everyone else they named. At most four, so it stays one line. */
 export function company(a: Answers): string[] {
@@ -32,8 +33,8 @@ export function buildSteps(a: Answers): string[] {
   const who = company(a);
   return [
     wish ? `Writing “${wish}” into your future` : 'Writing your first memories',
-    place ? `Setting it in ${place}` : 'Finding where it happens',
-    who.length ? `Adding ${list(who)}` : 'Adding the people you love',
+    place ? `Setting it ${place.at}` : 'Finding the light',
+    who.length ? `Adding ${list(who)}` : 'Adding the little details',
     'Choosing your voice',
   ];
 }
@@ -46,68 +47,46 @@ export function summaryLines(a: Answers, setup: Setup): SummaryLine[] {
   const wish = wishOf(a);
   const place = placeOf(a);
   const who = company(a);
-  const home = a.home ? (place ? `${a.home} in ${place}` : a.home) : place;
+  const home = a.home ? (place ? `${a.home} ${place.at}` : a.home) : place ? cap(place.noun) : null;
   const lines: (SummaryLine | null)[] = [
-    wish ? { label: 'About', value: cap(wish) } : null,
-    home ? { label: 'Set in', value: home } : null,
+    wish ? { label: 'Your wish', value: cap(wish) } : null,
+    home ? { label: 'Where', value: home } : null,
     who.length ? { label: 'With', value: list(who) } : null,
     { label: 'Read by', value: setup.voice },
-    setup.sound ? { label: 'Over', value: setup.sound } : null,
-    setup.at ? { label: 'Every day at', value: formatTime(setup.at) } : null,
+    setup.sound ? { label: 'Sound', value: setup.sound } : null,
+    setup.at ? { label: 'Every day', value: formatTime(setup.at) } : null,
   ];
   return lines.filter((l): l is SummaryLine => l !== null);
 }
 
-/** The session they built, on one line. */
-export const setupLine = (setup: Setup) =>
-  [`Read by ${setup.voice}`, setup.sound, setup.at ? `daily at ${formatTime(setup.at)}` : null].filter(Boolean).join(' · ');
-
-/** What every affirmation app says to everybody. Shown only next to the listener's own line, as the contrast. */
-export const GENERIC_LINE = 'I am worthy of everything I desire.';
-
-/** The line of their own first memory that could only have been written for them. */
+/** The moment in their own first memory that could only have been written for them. */
 export function ownLine(a: Answers, story: Pick<Story, 'lines'>): string {
-  const marks = [placeOf(a), ...company(a), a.home?.toLowerCase()].filter((m): m is string => !!m);
-  return story.lines.find((l) => marks.some((m) => l.includes(m))) ?? story.lines[0];
+  // Best of all is their own wish, coming back to them as something that happened.
+  const wish = wishOf(a);
+  const at = wish ? story.lines.findIndex((l) => l.toLowerCase().includes(wish.toLowerCase())) : -1;
+  if (at >= 0) return [story.lines[at], story.lines[at + 1]].filter(Boolean).join(' ');
+  const marks = [placeOf(a)?.noun, ...company(a), a.home?.toLowerCase()].filter((m): m is string => !!m);
+  const score = (l: string) => marks.filter((m) => l.includes(m)).length;
+  return [...story.lines].sort((x, y) => score(y) - score(x))[0];
 }
 
 /** The first few lines of a memory: what the pre-paywall sample reads aloud. */
 export const sampleLines = (story: Pick<Story, 'lines'>) => story.lines.slice(0, 3);
 
-/**
- * Their daily routine, stated with nothing but their own numbers: the length of their memory,
- * the time they picked, and seven days in a week.
- */
-export function routine(a: Answers, minutes: number, at: DayTime | null): { title: string; lines: string[] } {
-  const wish = wishOf(a);
-  const mins = (n: number) => `${n} ${n === 1 ? 'minute' : 'minutes'}`;
+/** Their daily routine, in nothing but their own numbers: the length of their memory and the time they picked. */
+export function routine(minutes: number, at: DayTime | null): { title: string; line: string } {
   return {
-    title: at ? `${formatTime(at)}. ${cap(mins(minutes))}. Every day.` : `${cap(mins(minutes))} a day, whenever you choose.`,
-    lines: [
-      `That is ${mins(minutes * 7)} a week inside ${wish ? `“${wish}”` : 'the life you described'}.`,
-      'A new memory every morning, written from your answers.',
-    ],
+    title: at ? `Every day at ${formatTime(at)}.` : 'Whenever you need it.',
+    line: `${minutes === 1 ? 'One quiet minute' : `${cap(NUMBERS[minutes] ?? String(minutes))} quiet minutes`}, just for you.`,
   };
 }
+const NUMBERS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
-/** The paywall headline: their own wish, by name. */
-export function paywallHeadline(a: Answers): string {
+/** The paywall headline. It says what is true: the memories exist. It never promises that a wish will. */
+export const paywallHeadline = (a: Answers) => `Your memories are ready${a.name ? `, ${a.name}` : ''}.`;
+
+/** Their wish, quoted above the headline. Null when it is too long to read at a glance. */
+export function paywallWish(a: Answers): string | null {
   const wish = wishOf(a);
-  const tail = a.name ? `, ${a.name}` : '';
-  return wish ? `“${cap(wish)}” starts today${tail}.` : `Your future starts today${tail}.`;
-}
-
-/** The whole case for the app in one honest line: what makes this different from affirmations written for everyone. */
-export function contrastLine(a: Answers): string {
-  const who = company(a);
-  const place = placeOf(a);
-  const about = [place ? `in ${place}` : null, who.length ? `with ${list(who)}` : null].filter(Boolean).join(', ');
-  return about ? `Not affirmations written for everyone. Your own future, ${about}.` : 'Not affirmations written for everyone. Written from your answers.';
-}
-
-/** One line under the headline: how much is ready, and where it is set. */
-export function paywallLine(a: Answers, count: number, first?: string): string {
-  const place = placeOf(a);
-  const ready = `${count} ${count === 1 ? 'memory is' : 'memories are'} written for you${place ? `, set in ${place}` : ''}.`;
-  return first ? `${ready} First: “${first}”.` : ready;
+  return wish && wish.length <= 40 ? `“${cap(wish)}”` : null;
 }

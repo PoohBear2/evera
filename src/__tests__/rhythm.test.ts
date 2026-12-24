@@ -1,15 +1,19 @@
-import { dateKey, formatCountdown, msUntilMidnight } from '@/logic/time';
+import { dateKey, friendlyDay, greeting } from '@/logic/time';
 import { currentStreak, emptyStreak, recordDay } from '@/logic/streak';
 import { challengeStatus, CHALLENGE_DAYS, markChallengeDay, startChallenge } from '@/logic/challenge';
 
 describe('time', () => {
   it('makes local date keys', () => expect(dateKey(new Date(2026, 10, 21, 23, 59))).toBe('2026-11-21'));
-  it('counts down to the next local midnight', () => {
-    expect(msUntilMidnight(new Date(2026, 10, 21, 23, 0, 0))).toBe(3600_000);
+  it('says hello for the hour it is', () => {
+    expect([3, 8, 13, 21].map(greeting)).toEqual(['Still up', 'Good morning', 'Good afternoon', 'Good evening']);
   });
-  it('formats a countdown', () => {
-    expect(formatCountdown(6 * 3600_000 + 5 * 60_000 + 23_000)).toBe('06:05:23');
-    expect(formatCountdown(-5)).toBe('00:00:00');
+  it('names a saved day the way people do', () => {
+    const today = '2026-12-23';
+    expect(friendlyDay('2026-12-23', today)).toBe('Today');
+    expect(friendlyDay('2026-12-22', today)).toBe('Yesterday');
+    expect(friendlyDay('2026-12-20', today)).toBe('Sunday');
+    expect(friendlyDay('2026-12-03', today)).toBe('December 3');
+    expect(friendlyDay('2025-12-03', today)).toBe('December 3, 2025');
   });
 });
 

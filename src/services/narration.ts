@@ -1,9 +1,11 @@
 export type SpeakOptions = { voice?: string; speed: number; pitch?: number };
 export type Speaker = {
-  speak: (text: string, options: SpeakOptions, onDone: () => void) => void;
+  speak: (text: string, options: SpeakOptions, onDone: () => void, onError?: () => void) => void;
   stop: () => void;
+  /** Called once, when the listener leaves. */
+  close?: () => void;
 };
-type Events = { onLine?: (index: number) => void; onEnd?: () => void; onState?: (playing: boolean) => void };
+type Events = { onLine?: (index: number) => void; onEnd?: () => void; onState?: (playing: boolean) => void; onError?: () => void };
 
 /** Reads a story one line at a time so the on-screen text stays in step with the voice. */
 export class Narration {
@@ -52,6 +54,7 @@ export class Narration {
   dispose() {
     this.token++;
     this.speaker.stop();
+    this.speaker.close?.();
     this.playing = false;
   }
 
@@ -76,6 +79,12 @@ export class Narration {
         this.setPlaying(false);
         this.events.onEnd?.();
       }
+    }, () => {
+      // A line that could not be spoken is not a line that was heard: stop here and say so.
+      if (token !== this.token) return;
+      this.token++;
+      this.setPlaying(false);
+      this.events.onError?.();
     });
   }
 }

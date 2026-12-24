@@ -24,6 +24,16 @@ describe('categorize', () => {
 });
 
 describe('story writer', () => {
+  it('never puts the same title on Home twice', () => {
+    for (const home of ['Beachfront Villa', 'Cozy Cottage']) for (const day of ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']) {
+      const who = { ...profile, home, desire: 'a house by the sea' };
+      const today = dailyMemory(who, day);
+      const feed = forYou(who, 6, [today.title]);
+      expect(new Set([today, ...feed].map((s) => s.title)).size).toBe(7);
+      expect(feed.map((s) => s.title)).not.toContain(dailyMemory(who, '2027-01-01', false, feed.map((s) => s.title)).title);
+    }
+  });
+
   it('writes a personalised future memory', () => {
     const s = writeStory(profile, 'financial freedom', 1);
     expect(s.lines.length).toBeGreaterThanOrEqual(12);
@@ -112,4 +122,18 @@ describe('affirmations', () => {
     expect(new Set(a.map((x) => x.id)).size).toBe(7);
     a.forEach((x) => { expect(x.text.length).toBeGreaterThan(20); expect(x.tag).toBeTruthy(); });
   });
+});
+
+describe('matching a wish to its picture', () => {
+  it.each([['Our own garden', 'home'], ['The keys to my own place', 'home'], ['A sunny new kitchen', 'home'], ['Paying off my car', 'wealth'], ['A wedding on the beach', 'love']])('%s is about %s', (wish, about) => {
+    expect(categorize(wish)).toBe(about);
+  });
+});
+
+it('keeps the day when a memory is told again', () => {
+  const who = { name: 'Maya', people: [], children: [] } as unknown as Parameters<typeof writeSet>[0];
+  const [first] = writeSet(who, 'Sunday lunch with mom');
+  const again = rewriteStory(who, first, { instructions: 'Softer, with my dog Biscuit' });
+  expect(again.memoryDate).toBe(first.memoryDate);
+  expect(again.lines.join(' ')).toMatch(/dog Biscuit/);
 });
